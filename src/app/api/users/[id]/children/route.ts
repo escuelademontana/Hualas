@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { childCreateSchema } from '@/lib/validations/child';
 import { getAccessibleChildrenWhere } from '@/lib/family-access';
+import { resolveCycle2027Group } from '@/lib/cycle-2027-groups';
 
 export async function GET(
   req: Request,
@@ -27,6 +28,8 @@ export async function GET(
       documentFrontPhoto: true,
       documentBackPhoto: true,
       birthDate: true,
+      cycle2027Group: true,
+      cycle2027GroupManual: true,
       address: true,
       gender: true,
       nationality: true,
@@ -57,6 +60,16 @@ export async function POST(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const data = childCreateSchema.parse(await req.json());
+  const group = resolveCycle2027Group({
+    birthDate: data.birthDate,
+    selectedGroup: data.cycle2027Group,
+    confirmation: data.cycle2027GroupConfirmed,
+  });
+  if (!group)
+    return NextResponse.json(
+      { error: 'Elegí y confirmá un grupo válido para el ciclo 2027.' },
+      { status: 400 }
+    );
   const child = await prisma.child.create({
     data: {
       userId: params.id,
@@ -67,6 +80,8 @@ export async function POST(
       documentFrontPhoto: data.documentFrontPhoto,
       documentBackPhoto: data.documentBackPhoto,
       birthDate: data.birthDate ? new Date(data.birthDate) : null,
+      cycle2027Group: group.group,
+      cycle2027GroupManual: group.manual,
       address: data.address,
       gender: data.gender,
       nationality: data.nationality,
@@ -90,6 +105,8 @@ export async function POST(
       documentFrontPhoto: true,
       documentBackPhoto: true,
       birthDate: true,
+      cycle2027Group: true,
+      cycle2027GroupManual: true,
       address: true,
       gender: true,
       nationality: true,

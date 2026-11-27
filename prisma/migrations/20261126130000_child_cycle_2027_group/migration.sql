@@ -1,0 +1,3 @@
+ALTER TABLE "Child"
+  ADD COLUMN "cycle2027Group" TEXT,
+  ADD COLUMN "cycle2027GroupManual" BOOLEAN NOT NULL DEFAULT false;

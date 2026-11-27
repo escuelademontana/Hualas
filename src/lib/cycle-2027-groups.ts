@@ -1,0 +1,86 @@
+export const CYCLE_2027_GROUPS = [
+  {
+    name: 'Sala de 3 — Monitos del monte',
+    from: '2023-07-01',
+    to: '2024-06-30',
+  },
+  { name: 'Sala de 4 — Cáchañas', from: '2022-07-01', to: '2023-06-30' },
+  { name: 'Sala de 5 — Gatitos huiña', from: '2021-07-01', to: '2022-06-30' },
+  { name: '1.º grado — Huillín', from: '2020-07-01', to: '2021-06-30' },
+  { name: '2.º grado — Zorro', from: '2019-07-01', to: '2020-06-30' },
+  { name: '3.º grado — Huemul', from: '2018-07-01', to: '2019-06-30' },
+  { name: '4.º grado — Águila mora', from: '2017-07-01', to: '2018-06-30' },
+  { name: '5.º grado — Pumas', from: '2016-07-01', to: '2017-06-30' },
+  {
+    name: '6.º grado — Caballito del diablo',
+    from: '2015-07-01',
+    to: '2016-06-30',
+  },
+  { name: '7.º grado — Cóndor', from: '2014-07-01', to: '2015-06-30' },
+  {
+    name: '1.º año de secundaria — Lanin',
+    from: '2013-07-01',
+    to: '2014-06-30',
+  },
+  {
+    name: '2.º año de secundaria — Lanin',
+    from: '2012-07-01',
+    to: '2013-06-30',
+  },
+] as const;
+
+export type Cycle2027Group = (typeof CYCLE_2027_GROUPS)[number]['name'];
+
+export function suggestCycle2027Group(
+  birthDate: string | Date | null | undefined
+): Cycle2027Group | null {
+  if (!birthDate) return null;
+  const date =
+    birthDate instanceof Date
+      ? birthDate.toISOString().slice(0, 10)
+      : birthDate.slice(0, 10);
+  return (
+    CYCLE_2027_GROUPS.find(({ from, to }) => date >= from && date <= to)
+      ?.name ?? null
+  );
+}
+
+export function resolveCycle2027Group(input: {
+  birthDate: string | null | undefined;
+  selectedGroup?: string | null;
+  confirmation?: boolean;
+  currentGroup?: string | null;
+  currentManual?: boolean;
+  currentBirthDate?: string | Date | null;
+}): { group: Cycle2027Group | null; manual: boolean } | null {
+  const suggested = suggestCycle2027Group(input.birthDate);
+  const currentDate =
+    input.currentBirthDate instanceof Date
+      ? input.currentBirthDate.toISOString().slice(0, 10)
+      : (input.currentBirthDate?.slice(0, 10) ?? null);
+  const nextDate = input.birthDate?.slice(0, 10) ?? null;
+  const birthDateChanged =
+    input.currentBirthDate !== undefined && currentDate !== nextDate;
+  const selected = input.selectedGroup || null;
+  if (selected && !CYCLE_2027_GROUPS.some(({ name }) => name === selected))
+    return null;
+  if (birthDateChanged) {
+    if (
+      suggested &&
+      (!selected || selected === suggested || !input.confirmation)
+    )
+      return { group: suggested, manual: false };
+    if (!suggested && (!selected || !input.confirmation)) return null;
+    if (selected) return { group: selected as Cycle2027Group, manual: true };
+  }
+  if (!selected && suggested) return { group: suggested, manual: false };
+  if (!suggested && !selected) return null;
+  if (selected === suggested) return { group: suggested, manual: false };
+  if (selected === input.currentGroup && selected)
+    return {
+      group: selected as Cycle2027Group,
+      manual: Boolean(input.currentManual),
+    };
+  if (!input.confirmation || !selected) return null;
+  return { group: selected as Cycle2027Group, manual: true };
+}

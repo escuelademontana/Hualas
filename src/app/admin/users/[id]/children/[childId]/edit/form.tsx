@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
+import Cycle2027GroupField from '@/components/cycle-2027-group-field';
 
 type Child = {
   id: string;
@@ -15,6 +16,8 @@ type Child = {
   documentFrontPhoto: string | null;
   documentBackPhoto: string | null;
   birthDate: string | null;
+  cycle2027Group: string | null;
+  cycle2027GroupManual: boolean;
   address: string | null;
   gender: string | null;
   nationality: string | null;
@@ -47,6 +50,13 @@ export default function EditChildForm({
     child.documentNumber ?? ''
   );
   const [birthDate, setBirthDate] = useState(child.birthDate ?? '');
+  const [cycle2027Group, setCycle2027Group] = useState<string | null>(
+    child.cycle2027Group
+  );
+  const [cycle2027GroupManual, setCycle2027GroupManual] = useState(
+    child.cycle2027GroupManual
+  );
+  const [cycle2027GroupConfirmed, setCycle2027GroupConfirmed] = useState(false);
   const [documentFrontPhoto, setDocumentFrontPhoto] = useState(
     child.documentFrontPhoto ?? ''
   );
@@ -127,6 +137,8 @@ export default function EditChildForm({
           documentFrontPhoto,
           documentBackPhoto,
           birthDate,
+          cycle2027Group,
+          cycle2027GroupConfirmed,
           address,
           gender: gender || undefined,
           nationality,
@@ -231,6 +243,16 @@ export default function EditChildForm({
         type="date"
         value={birthDate}
         onChange={(e) => setBirthDate(e.target.value)}
+      />
+      <Cycle2027GroupField
+        birthDate={birthDate}
+        value={cycle2027Group}
+        manual={cycle2027GroupManual}
+        onChange={(group, manual, confirmed) => {
+          setCycle2027Group(group);
+          setCycle2027GroupManual(manual);
+          setCycle2027GroupConfirmed(confirmed);
+        }}
       />
       <input
         className={inputClass}

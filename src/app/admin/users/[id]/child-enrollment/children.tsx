@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
+import Cycle2027GroupField from '@/components/cycle-2027-group-field';
 
 type Child = {
   id: string;
@@ -13,6 +14,8 @@ type Child = {
   documentFrontPhoto: string | null;
   documentBackPhoto: string | null;
   birthDate: string | null;
+  cycle2027Group: string | null;
+  cycle2027GroupManual: boolean;
   address: string | null;
   gender: string | null;
   nationality: string | null;
@@ -37,6 +40,9 @@ export default function AdminChildrenManager({ userId }: { userId: string }) {
   const [documentFrontPhoto, setDocumentFrontPhoto] = useState('');
   const [documentBackPhoto, setDocumentBackPhoto] = useState('');
   const [birthDate, setBirthDate] = useState('');
+  const [cycle2027Group, setCycle2027Group] = useState<string | null>(null);
+  const [cycle2027GroupManual, setCycle2027GroupManual] = useState(false);
+  const [cycle2027GroupConfirmed, setCycle2027GroupConfirmed] = useState(false);
   const [address, setAddress] = useState('');
   const [gender, setGender] = useState('');
   const [nationality, setNationality] = useState('');
@@ -103,6 +109,8 @@ export default function AdminChildrenManager({ userId }: { userId: string }) {
         documentFrontPhoto,
         documentBackPhoto,
         birthDate,
+        cycle2027Group,
+        cycle2027GroupConfirmed,
         address,
         gender: gender || undefined,
         nationality,
@@ -242,6 +250,16 @@ export default function AdminChildrenManager({ userId }: { userId: string }) {
             type="date"
             value={birthDate}
             onChange={(e) => setBirthDate(e.target.value)}
+          />
+          <Cycle2027GroupField
+            birthDate={birthDate}
+            value={cycle2027Group}
+            manual={cycle2027GroupManual}
+            onChange={(group, manual, confirmed) => {
+              setCycle2027Group(group);
+              setCycle2027GroupManual(manual);
+              setCycle2027GroupConfirmed(confirmed);
+            }}
           />
           <input
             className={inputClass}

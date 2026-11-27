@@ -8,6 +8,8 @@ export const childCreateSchema = z.object({
   documentFrontPhoto: z.string().trim().min(1),
   documentBackPhoto: z.string().trim().min(1),
   birthDate: z.string().trim().min(1),
+  cycle2027Group: z.string().nullable().optional(),
+  cycle2027GroupConfirmed: z.boolean().optional(),
   address: z.string().trim().min(1),
   gender: z.enum(['FEMALE', 'MALE', 'NON_BINARY', 'UNDISCLOSED', 'OTHER']),
   nationality: z.string().trim().min(1),

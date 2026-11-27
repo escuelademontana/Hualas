@@ -5,6 +5,7 @@ import NextImage from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import type { Child } from '@prisma/client';
+import Cycle2027GroupField from '@/components/cycle-2027-group-field';
 
 interface ChildEditFormProps {
   child: Child;
@@ -25,6 +26,13 @@ export default function ChildEditForm({ child, returnTo }: ChildEditFormProps) {
   const [birthDate, setBirthDate] = useState(
     child.birthDate ? child.birthDate.toISOString().split('T')[0] : ''
   );
+  const [cycle2027Group, setCycle2027Group] = useState<string | null>(
+    child.cycle2027Group
+  );
+  const [cycle2027GroupManual, setCycle2027GroupManual] = useState(
+    child.cycle2027GroupManual
+  );
+  const [cycle2027GroupConfirmed, setCycle2027GroupConfirmed] = useState(false);
   const [documentType, setDocumentType] = useState(child.documentType ?? '');
   const [documentNumber, setDocumentNumber] = useState(
     child.documentNumber ?? ''
@@ -101,6 +109,8 @@ export default function ChildEditForm({ child, returnTo }: ChildEditFormProps) {
           documentFrontPhoto,
           documentBackPhoto,
           birthDate: birthDate || null,
+          cycle2027Group,
+          cycle2027GroupConfirmed,
           documentType,
           documentNumber,
           address,
@@ -255,6 +265,17 @@ export default function ChildEditForm({ child, returnTo }: ChildEditFormProps) {
           onChange={(e) => setBirthDate(e.target.value)}
         />
       </label>
+
+      <Cycle2027GroupField
+        birthDate={birthDate}
+        value={cycle2027Group}
+        manual={cycle2027GroupManual}
+        onChange={(group, manual, confirmed) => {
+          setCycle2027Group(group);
+          setCycle2027GroupManual(manual);
+          setCycle2027GroupConfirmed(confirmed);
+        }}
+      />
 
       <label className="space-y-1 text-sm">
         <span className="text-muted-foreground">Domicilio</span>

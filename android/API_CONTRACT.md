@@ -62,9 +62,9 @@ Rejected manual payments cancel the linked order/items.
 | PATCH  | `/api/mobile/profile`                       | MEMBER | Profile        | Update member profile.                                |
 | GET    | `/api/mobile/profile/photo`                 | MEMBER | Profile        | Fetch profile photo.                                  |
 | POST   | `/api/mobile/profile/photo`                 | MEMBER | Profile        | Upload profile photo.                                 |
-| GET    | `/api/mobile/children`                      | MEMBER | Children       | List children in family context.                      |
+| GET    | `/api/mobile/children`                      | MEMBER | Children       | List non-archived children in family context.         |
 | POST   | `/api/mobile/children`                      | MEMBER | Children       | Create child profile.                                 |
-| GET    | `/api/mobile/children/[id]`                 | MEMBER | Children       | Load child profile.                                   |
+| GET    | `/api/mobile/children/[id]`                 | MEMBER | Children       | Load a non-archived child profile.                    |
 | PUT    | `/api/mobile/children/[id]`                 | MEMBER | Children       | Update child profile.                                 |
 | GET    | `/api/mobile/children/[id]/photo`           | MEMBER | Children       | Fetch child photo.                                    |
 | POST   | `/api/mobile/children/[id]/photo`           | MEMBER | Children       | Upload child photo.                                   |

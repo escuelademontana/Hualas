@@ -33,6 +33,10 @@ export async function getPostLoginRedirectUrl(session: Session | null) {
     return '/login';
   }
 
+  if ((session.user as any).accessScope === 'TRANSPORT_ONLY') {
+    return '/transporte';
+  }
+
   if (isCounterRole(session.user.role)) {
     return '/accounting';
   }

@@ -12,7 +12,8 @@ models:
 agents:
   planner:
     model: cheap
-    wakeWhen: [large task, unclear task, architecture, multiple files]
+    wakeWhen:
+      [large task, unclear task, architecture, multiple files, transport]
 
   docs:
     model: cheap
@@ -20,11 +21,11 @@ agents:
 
   backend:
     model: coder
-    wakeWhen: [api, backend, express, prisma, postgres, auth]
+    wakeWhen: [api, backend, express, prisma, postgres, auth, transport]
 
   frontend:
     model: coder
-    wakeWhen: [ui, react, nextjs, tailwind, component]
+    wakeWhen: [ui, react, nextjs, tailwind, component, transport]
 
   mobile:
     model: coder
@@ -45,11 +46,11 @@ agents:
 
   database:
     model: strong
-    wakeWhen: [schema, migration, sql, index]
+    wakeWhen: [schema, migration, sql, index, transport]
 
   test:
     model: coder
-    wakeWhen: [bug fix, behavior change, refactor]
+    wakeWhen: [bug fix, behavior change, refactor, transport]
 
   reviewer:
     model: reviewer
@@ -62,7 +63,7 @@ agents:
 
   security:
     model: strong
-    wakeWhen: [auth, jwt, permissions, secrets]
+    wakeWhen: [auth, jwt, permissions, secrets, transport]
 
   integration:
     model: coder

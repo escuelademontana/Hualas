@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { childCreateSchema } from '@/lib/validations/child';
 import { getAccessibleChildOwnerIds } from '@/lib/family-access';
+import { resolveCycle2027Group } from '@/lib/cycle-2027-groups';
 
 export async function DELETE(
   _req: Request,
@@ -52,7 +53,12 @@ export async function PUT(
   const ownerIds = await getAccessibleChildOwnerIds((session.user as any).id);
   const child = await prisma.child.findFirst({
     where: { id: params.id, userId: { in: ownerIds } },
-    select: { userId: true },
+    select: {
+      userId: true,
+      birthDate: true,
+      cycle2027Group: true,
+      cycle2027GroupManual: true,
+    },
   });
 
   if (!child) {
@@ -60,6 +66,19 @@ export async function PUT(
   }
 
   const data = childCreateSchema.parse(await req.json());
+  const group = resolveCycle2027Group({
+    birthDate: data.birthDate,
+    selectedGroup: data.cycle2027Group,
+    confirmation: data.cycle2027GroupConfirmed,
+    currentGroup: child.cycle2027Group,
+    currentManual: child.cycle2027GroupManual,
+    currentBirthDate: child.birthDate,
+  });
+  if (!group)
+    return NextResponse.json(
+      { error: 'Elegí y confirmá un grupo válido para el ciclo 2027.' },
+      { status: 400 }
+    );
 
   const updated = await prisma.child.update({
     where: { id: params.id },
@@ -71,6 +90,8 @@ export async function PUT(
       documentFrontPhoto: data.documentFrontPhoto,
       documentBackPhoto: data.documentBackPhoto,
       birthDate: data.birthDate ? new Date(data.birthDate) : null,
+      cycle2027Group: group.group,
+      cycle2027GroupManual: group.manual,
       address: data.address,
       gender: data.gender,
       nationality: data.nationality,

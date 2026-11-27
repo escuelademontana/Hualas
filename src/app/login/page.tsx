@@ -19,6 +19,16 @@ export default function LoginPage() {
   const router = useRouter();
   const t = useTranslation().auth;
 
+  const getSafeReturnTo = () => {
+    const returnTo = new URLSearchParams(window.location.search).get(
+      'returnTo'
+    );
+    return returnTo?.startsWith('/') && !returnTo.startsWith('//')
+      ? returnTo
+      : null;
+  };
+  const isTransportSignIn = getSafeReturnTo()?.startsWith('/transporte');
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
@@ -41,9 +51,12 @@ export default function LoginPage() {
           redirectUrl?: string;
         };
 
-        setTimeout(() => router.push(data.redirectUrl ?? '/'), 1000);
+        setTimeout(
+          () => router.push(getSafeReturnTo() ?? data.redirectUrl ?? '/'),
+          1000
+        );
       } catch {
-        setTimeout(() => router.push('/'), 1000);
+        setTimeout(() => router.push(getSafeReturnTo() ?? '/'), 1000);
       }
     }
   };
@@ -119,24 +132,43 @@ export default function LoginPage() {
             <input type="hidden" name="auth-type" value="login" />
           </Form>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
+          {!isTransportSignIn && (
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-card px-2 text-muted-foreground uppercase tracking-wide">
+                  o
+                </span>
+              </div>
             </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-card px-2 text-muted-foreground uppercase tracking-wide">
-                o
-              </span>
-            </div>
-          </div>
+          )}
 
-          <Button
-            className="w-full flex items-center justify-center gap-2 bg-white border border-border text-foreground hover:bg-muted"
-            onClick={() => signIn('google', { callbackUrl: '/post-login' })}
-          >
-            <Image src="/google.svg" alt="Google logo" width={18} height={18} />
-            {t.signInWithGoogle}
-          </Button>
+          {!isTransportSignIn && (
+            <Button
+              className="w-full flex items-center justify-center gap-2 bg-white border border-border text-foreground hover:bg-muted"
+              onClick={() =>
+                signIn('google', {
+                  callbackUrl: getSafeReturnTo() ?? '/post-login',
+                })
+              }
+            >
+              <Image
+                src="/google.svg"
+                alt="Google logo"
+                width={18}
+                height={18}
+              />
+              {t.signInWithGoogle}
+            </Button>
+          )}
+          {isTransportSignIn && (
+            <p className="text-xs text-muted-foreground">
+              Si creaste tu cuenta con Google y no tenés contraseña, usá
+              “¿Olvidaste tu contraseña?” para ingresar con este email.
+            </p>
+          )}
         </div>
       </div>
     </div>

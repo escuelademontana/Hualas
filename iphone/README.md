@@ -39,6 +39,10 @@ The app expects these endpoints:
 - `PUT /api/mobile/children/[id]`
 - `GET /api/mobile/children/[id]/photo`
 - `POST /api/mobile/children/[id]/photo`
+
+Archived child profiles are omitted from family and mobile child lists. Removal
+anonymizes the profile and preserves linked payment history.
+
 - `GET /api/mobile/activities`
 - `GET /api/mobile/activities?month=YYYY-MM&summary=1`
 - `GET /api/mobile/activities?month=YYYY-MM&day=YYYY-MM-DD`

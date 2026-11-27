@@ -6,6 +6,8 @@ import Navbar from '@/components/navbar';
 import Footer from '@/components/footer';
 import Providers from '@/components/providers';
 import { isMercadoPagoTestingEnvironment } from '@/lib/mercadopago';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +41,9 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
+  const session = await getServerSession(authOptions);
+  const transportOnly =
+    (session?.user as any)?.accessScope === 'TRANSPORT_ONLY';
   return (
     <html lang="es">
       <head>
@@ -58,9 +63,9 @@ export default async function RootLayout({
               Mercado Pago en modo TESTING
             </div>
           ) : null}
-          <Navbar />
+          {!transportOnly && <Navbar />}
           <main className="flex-1">{children}</main>
-          <Footer />
+          {!transportOnly && <Footer />}
         </Providers>
       </body>
     </html>

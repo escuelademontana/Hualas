@@ -58,6 +58,15 @@ Important models:
 
 - `User`: adult member / parent account. Roles: `MEMBER`, `PROFESSOR`, `COUNTER`, `ADMIN`, `SUPER_ADMIN`.
 - `UserRoleAssignment`: extra role capabilities available to a user.
+- `User.accessScope` defaults to `HUALAS`; accounts created at `/transporte`
+  use `TRANSPORT_ONLY`. Middleware blocks their access to all other web pages
+  and APIs, and the root layout hides general Hualas navigation.
+- Summer transport uses `TransportWeek`, `TransportServiceDay`,
+  `TransportGroupDestination`, `TransportReservation`,
+  `TransportReservationLeg`, `TransportPayment`, `TransportPaymentPart`, and
+  `TransportAdminGrant`. Reservations reuse existing `User` and `Child` IDs.
+  Transport admin grants record who granted or revoked the permission without
+  assigning the global `ADMIN` role.
 - `Child`: child profile linked to a `User`.
 - `FamilyGroup`, `FamilyGroupMember`: family/tutor grouping and payment responsibility.
 - `Activity`: club activity, course, outing, or subscription.
@@ -162,11 +171,45 @@ Database integrity notes:
 - Editing, deleting, or resetting a `SUPER_ADMIN` account requires an active
   `SUPER_ADMIN` capability; regular admins cannot mutate those accounts.
 - Users can have multiple capabilities; page visibility follows `activeRole` and role switching.
+- Transport access is at `/transporte`; returning families use
+  `/transporte/mis-reservas`. Registration APIs remain closed unless
+  `TRANSPORT_REGISTRATION_ENABLED=true`; keep it false until RLS checks and
+  route isolation pass in staging. Transport-only accounts can use only
+  transport and authentication routes, and transport APIs scope children and
+  trips to the signed-in account.
+- `/transporte/admin` manages schedules, service days, configurable prices,
+  capacity, group/day destinations, passengers, attendance, and in-person
+  payments. General admins assign or revoke transport admin access at
+  `/admin/transport-admins`; each change is logged in `DbAuditLog`.
+- Mobile bearer login and session validation also reject
+  `TRANSPORT_ONLY` accounts.
 - Cookie-authenticated API mutations require a same-origin `Origin` header.
   `/api/mobile/*` continues to use bearer tokens and is not subject to the
   cookie CSRF check.
 - Public professor profiles intentionally omit private banking data and private
   notes. User profile photos are served through authorized proxy routes only.
+
+## Database Security
+
+- The web/native application authenticates through NextAuth or mobile bearer
+  sessions and accesses PostgreSQL through server-side Prisma. It does not use
+  Supabase Auth or the Supabase Data API directly.
+- `docs/security/database-access.md` records the access matrix and rollout
+  plan. The prepared migration `20261126120000_lock_down_supabase_data_api`
+  enables RLS on every public table, denies Data API roles by revoking their
+  grants and adding restrictive deny policies, and keeps Prisma's server-only
+  `postgres` database role operational.
+- Do not create `auth.uid()` family policies while Hualas continues to use
+  NextAuth. Family and child access must stay scoped in NextAuth/mobile APIs
+  until a trusted identity bridge is designed.
+- Do not expose `DATABASE_URL`, the `postgres` role, or any `service_role` key
+  to browser code or API responses. Validate the prepared lock-down in staging
+  with `prisma/security-tests/data-api-lockdown.sql` before production rollout.
+- A live security-advisor and catalog check on 2026-11-26 still found 46/46
+  public tables without RLS and Data API grants on all 46. The new transport
+  tables also deny direct Data API roles. Keep
+  `TRANSPORT_REGISTRATION_ENABLED=false` until the lock-down SQL checks and
+  application isolation tests pass against staging.
 
 ## Payment Rules
 

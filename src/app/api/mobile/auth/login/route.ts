@@ -30,7 +30,12 @@ export async function POST(req: Request) {
     },
   });
 
-  if (!user || !user.password || !user.isActive) {
+  if (
+    !user ||
+    !user.password ||
+    !user.isActive ||
+    user.accessScope === 'TRANSPORT_ONLY'
+  ) {
     return NextResponse.json(
       { error: 'Credenciales inválidas' },
       { status: 401 }

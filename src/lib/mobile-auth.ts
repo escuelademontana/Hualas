@@ -125,7 +125,7 @@ export async function getMobileSessionFromRequest(req: Request) {
       tokenHash,
       revokedAt: null,
       expiresAt: { gt: now },
-      user: { isActive: true },
+      user: { isActive: true, accessScope: 'HUALAS' },
     },
     select: {
       id: true,

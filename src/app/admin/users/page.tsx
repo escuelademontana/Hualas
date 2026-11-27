@@ -109,9 +109,16 @@ export default async function UsersPage() {
             Alta, edición y administración de miembros.
           </p>
         </div>
-        <Button asChild>
-          <Link href="/admin/users/new">Nuevo usuario</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canManageRoles && (
+            <Button variant="outline" asChild>
+              <Link href="/admin/transport-admins">Administradores de transporte</Link>
+            </Button>
+          )}
+          <Button asChild>
+            <Link href="/admin/users/new">Nuevo usuario</Link>
+          </Button>
+        </div>
       </div>
       <div className="rounded-xl border bg-card p-6 shadow-sm">
         <UsersList

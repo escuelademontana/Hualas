@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
+import Cycle2027GroupField from '@/components/cycle-2027-group-field';
 
 const SOUTH_AMERICA_NATIONALITIES = [
   'Argentina',
@@ -132,6 +133,9 @@ export default function AddChildForm({ userAddress }: { userAddress: string }) {
   const [documentFrontPhoto, setDocumentFrontPhoto] = useState('');
   const [documentBackPhoto, setDocumentBackPhoto] = useState('');
   const [birthDate, setBirthDate] = useState('');
+  const [cycle2027Group, setCycle2027Group] = useState<string | null>(null);
+  const [cycle2027GroupManual, setCycle2027GroupManual] = useState(false);
+  const [cycle2027GroupConfirmed, setCycle2027GroupConfirmed] = useState(false);
   const [address, setAddress] = useState('');
   const [sameAddress, setSameAddress] = useState(false);
   const [gender, setGender] = useState('');
@@ -225,6 +229,8 @@ export default function AddChildForm({ userAddress }: { userAddress: string }) {
           documentFrontPhoto,
           documentBackPhoto,
           birthDate: trimmed(birthDate),
+          cycle2027Group,
+          cycle2027GroupConfirmed,
           address: trimmed(address),
           gender,
           nationality: trimmed(nationality),
@@ -370,6 +376,17 @@ export default function AddChildForm({ userAddress }: { userAddress: string }) {
           required
         />
       </div>
+
+      <Cycle2027GroupField
+        birthDate={birthDate}
+        value={cycle2027Group}
+        manual={cycle2027GroupManual}
+        onChange={(group, manual, confirmed) => {
+          setCycle2027Group(group);
+          setCycle2027GroupManual(manual);
+          setCycle2027GroupConfirmed(confirmed);
+        }}
+      />
 
       <div className="space-y-1">
         <label htmlFor="child-address" className={labelClass}>

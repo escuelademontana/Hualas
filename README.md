@@ -4,7 +4,7 @@ Full-stack application for Club Hualas built with Next.js 14, Prisma and Postgre
 
 ## Development
 
-1. Copy `.env.example` to `.env` and set the values (database connection, NextAuth secret, canonical `APP_BASE_URL`, Google OAuth client credentials if using Google sign-in, Mercadopago token, Pinata JWT for IPFS uploads, `BLOB_READ_WRITE_TOKEN` for private file uploads, and the `RESEND_*` variables for notification email delivery).
+1. Copy `.env.example` to `.env` and set the values (database connection, NextAuth secret, canonical `APP_BASE_URL`, Google OAuth client credentials if using Google sign-in, Mercadopago token, Pinata JWT for IPFS uploads, `BLOB_READ_WRITE_TOKEN` for private file uploads, and the `RESEND_*` variables for notification email delivery). Keep `TRANSPORT_REGISTRATION_ENABLED=false` until database security checks and route isolation tests pass in staging.
 2. Install dependencies with `pnpm install`.
 3. Generate the Prisma client: `pnpm prisma:generate`.
 4. Start the dev server: `pnpm dev`.

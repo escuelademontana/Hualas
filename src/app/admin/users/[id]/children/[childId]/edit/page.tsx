@@ -29,6 +29,8 @@ export default async function EditChildPage({
       documentFrontPhoto: true,
       documentBackPhoto: true,
       birthDate: true,
+      cycle2027Group: true,
+      cycle2027GroupManual: true,
       address: true,
       gender: true,
       nationality: true,

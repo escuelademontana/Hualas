@@ -33,6 +33,7 @@ model User {
   password                    String
   role                        Role                         @default(MEMBER)
   activeRole                  Role                         @default(MEMBER)
+  accessScope                 AccountScope                 @default(HUALAS)
   isActive                    Boolean                      @default(true)
   socialFeeActive             Boolean                      @default(false)
   createdAt                   DateTime                     @default(now())
@@ -72,6 +73,11 @@ model User {
   createdParticipantReports   ActivityParticipantReport[]  @relation("ActivityParticipantReportCreatedBy")
   roleAssignments             UserRoleAssignment[]         @relation("UserRoleAssignmentUser")
   roleAssignmentsGranted      UserRoleAssignment[]         @relation("UserRoleAssignmentAssignedBy")
+  transportReservations       TransportReservation[]
+  transportAdminGrants        TransportAdminGrant[]        @relation("TransportAdminGrantee")
+  transportAdminGrantsMade    TransportAdminGrant[]        @relation("TransportAdminGrantor")
+  transportAdminGrantsRevoked TransportAdminGrant[]        @relation("TransportAdminRevoker")
+  transportPaymentsRecorded   TransportPayment[]           @relation("TransportPaymentRecorder")
 }
 
 model SavedLocation {
@@ -425,12 +431,15 @@ model Child {
   user                        User                         @relation(fields: [userId], references: [id])
   name                        String
   lastName                    String?
+  transportGroup              String?
   profilePhoto                String?
   documentType                String?
   documentNumber              String?
   documentFrontPhoto          String?
   documentBackPhoto           String?
   birthDate                   DateTime?
+  cycle2027Group              String?
+  cycle2027GroupManual        Boolean                      @default(false)
   address                     String?
   gender                      Gender?
   nationality                 String?
@@ -450,6 +459,139 @@ model Child {
   activityParticipantPayments ActivityParticipantPayment[]
   socialFeePayments           SocialFeePayment[]
   pickupNotices               PickupNotice[]
+  transportReservations       TransportReservation[]
+}
+
+model TransportWeek {
+  id           String                      @id @default(cuid())
+  name         String
+  startsAt     DateTime
+  endsAt       DateTime
+  dailyPrice   Int                         @default(8000)
+  fourDayPrice Int                         @default(25000)
+  capacity     Int                         @default(15)
+  isPublished  Boolean                     @default(false)
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+  days         TransportServiceDay[]
+  destinations TransportGroupDestination[]
+
+  @@index([startsAt, endsAt])
+}
+
+model TransportServiceDay {
+  id           String                      @id @default(cuid())
+  weekId       String
+  date         DateTime                    @db.Date
+  hasService   Boolean                     @default(true)
+  dailyPrice   Int?
+  capacity     Int?
+  week         TransportWeek               @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  destinations TransportGroupDestination[]
+  trips        TransportReservationLeg[]
+
+  @@unique([weekId, date])
+  @@index([date])
+}
+
+model TransportGroupDestination {
+  id           String               @id @default(cuid())
+  weekId       String
+  serviceDayId String?
+  groupName    String
+  destination  String
+  week         TransportWeek        @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  serviceDay   TransportServiceDay? @relation(fields: [serviceDayId], references: [id], onDelete: Cascade)
+
+  @@index([weekId, groupName])
+  @@index([serviceDayId, groupName])
+}
+
+model TransportReservation {
+  id        String                     @id @default(cuid())
+  userId    String
+  childId   String
+  status    TransportReservationStatus @default(ACTIVE)
+  createdAt DateTime                   @default(now())
+  updatedAt DateTime                   @updatedAt
+  user      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  child     Child                      @relation(fields: [childId], references: [id], onDelete: Cascade)
+  legs      TransportReservationLeg[]
+
+  @@unique([userId, childId])
+  @@index([userId])
+  @@index([childId])
+}
+
+model TransportReservationLeg {
+  id            String                 @id @default(cuid())
+  reservationId String
+  serviceDayId  String
+  direction     TransportDirection
+  price         Int
+  boardedAt     DateTime?
+  reservation   TransportReservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  serviceDay    TransportServiceDay    @relation(fields: [serviceDayId], references: [id], onDelete: Cascade)
+  paymentParts  TransportPaymentPart[]
+
+  @@unique([reservationId, serviceDayId, direction])
+  @@index([serviceDayId, direction])
+}
+
+model TransportPayment {
+  id           String                 @id @default(cuid())
+  amount       Int
+  method       TransportPaymentMethod
+  note         String?
+  recordedById String
+  createdAt    DateTime               @default(now())
+  recordedBy   User                   @relation("TransportPaymentRecorder", fields: [recordedById], references: [id])
+  parts        TransportPaymentPart[]
+}
+
+model TransportPaymentPart {
+  paymentId String
+  legId     String
+  amount    Int
+  payment   TransportPayment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  leg       TransportReservationLeg @relation(fields: [legId], references: [id], onDelete: Cascade)
+
+  @@id([paymentId, legId])
+  @@index([legId])
+}
+
+model TransportAdminGrant {
+  id          String    @id @default(cuid())
+  userId      String
+  grantedById String
+  grantedAt   DateTime  @default(now())
+  revokedById String?
+  revokedAt   DateTime?
+  user        User      @relation("TransportAdminGrantee", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy   User      @relation("TransportAdminGrantor", fields: [grantedById], references: [id])
+  revokedBy   User?     @relation("TransportAdminRevoker", fields: [revokedById], references: [id])
+
+  @@index([userId, revokedAt])
+}
+
+enum AccountScope {
+  HUALAS
+  TRANSPORT_ONLY
+}
+
+enum TransportReservationStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum TransportDirection {
+  OUTBOUND
+  RETURN
+}
+
+enum TransportPaymentMethod {
+  CASH
+  MERCADO_PAGO_IN_PERSON
 }
 
 model SocialFeePayment {

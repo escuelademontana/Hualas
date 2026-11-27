@@ -11,18 +11,25 @@ async function loadRoleState(userId: string): Promise<{
   roles: Role[];
   activeRole: Role;
   isActive: boolean;
+  accessScope: 'HUALAS' | 'TRANSPORT_ONLY';
 }> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       isActive: true,
+      accessScope: true,
       activeRole: true,
       roleAssignments: { select: { role: true } },
     },
   });
 
   if (!user?.isActive) {
-    return { roles: [], activeRole: 'MEMBER', isActive: false };
+    return {
+      roles: [],
+      activeRole: 'MEMBER',
+      isActive: false,
+      accessScope: 'HUALAS',
+    };
   }
 
   // MEMBER is implicit: every user can act as a parent/member without an
@@ -33,7 +40,7 @@ async function loadRoleState(userId: string): Promise<{
     user.activeRole && roles.includes(user.activeRole)
       ? user.activeRole
       : 'MEMBER';
-  return { roles, activeRole, isActive: true };
+  return { roles, activeRole, isActive: true, accessScope: user.accessScope };
 }
 
 export const authOptions: NextAuthOptions = {
@@ -144,6 +151,7 @@ export const authOptions: NextAuthOptions = {
         token.activeRole = state.activeRole;
         token.role = state.activeRole;
         token.isActive = state.isActive;
+        token.accessScope = state.accessScope;
       }
       // Refresh roles + activeRole from DB on every JWT access so web sessions
       // honor role removals and user deactivation without waiting for sign-out.
@@ -153,6 +161,7 @@ export const authOptions: NextAuthOptions = {
         token.activeRole = state.activeRole;
         token.role = state.activeRole;
         token.isActive = state.isActive;
+        token.accessScope = state.accessScope;
         if (session && (session as any).updatedAt) {
           token.updatedAt = (session as any).updatedAt;
         }
@@ -170,6 +179,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).activeRole = token.activeRole ?? 'MEMBER';
         (session.user as any).role = token.activeRole ?? token.role ?? 'MEMBER';
         (session.user as any).updatedAt = token.updatedAt;
+        (session.user as any).accessScope = token.accessScope ?? 'HUALAS';
       }
       return session;
     },

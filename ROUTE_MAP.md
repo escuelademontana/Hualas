@@ -2,7 +2,7 @@
 
 This file maps the current Next.js App Router surface.
 
-Last audited: 2026-05-26.
+Last audited: 2026-11-26.
 
 Use this before changing pages or API routes. If you add, move, or delete a
 route, update this file in the same change.
@@ -28,6 +28,13 @@ route, update this file in the same change.
   - Privacy policy page.
 - `/professors/[id]` -> `src/app/professors/[id]/page.tsx`
   - Public professor profile.
+- `/transporte` -> `src/app/transporte/page.tsx`
+  - Optional summer transport registration and booking. Family registration is
+    closed unless `TRANSPORT_REGISTRATION_ENABLED=true` after security checks.
+- `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
+  - Own reservations and permitted corrections of future unpaid legs.
+- `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
+  - Scoped schedule, passengers, capacity, attendance, and payment management.
 
 ### Auth
 
@@ -92,6 +99,8 @@ route, update this file in the same change.
     Divorciada/o, and Viuda/o.
 - `/profile/children` -> `src/app/profile/children/page.tsx`
 - `/profile/children/new` -> `src/app/profile/children/new/page.tsx`
+  - Shows the suggested 2027 group from date of birth and confirms any manual
+    exception using the shared `Cycle2027GroupField` component.
 - `/profile/children/[childId]` -> `src/app/profile/children/[childId]/page.tsx`
 - `/profile/children/[childId]/edit` -> `src/app/profile/children/[childId]/edit/page.tsx`
 - `/profile/children/add-tutor` -> `src/app/profile/children/add-tutor/page.tsx`
@@ -157,6 +166,8 @@ active `ADMIN`. `SUPER_ADMIN` is a capability boost inside the admin profile.
 - `/admin/users/[id]/view` -> `src/app/admin/users/[id]/view/page.tsx`
 - `/admin/users/[id]/add-tutor` -> `src/app/admin/users/[id]/add-tutor/page.tsx`
 - `/admin/users/[id]/child-enrollment` -> `src/app/admin/users/[id]/child-enrollment/page.tsx`
+  - Adds child profiles and applies the suggested 2027 group or confirmed
+    exception using `Cycle2027GroupField`.
 - `/admin/users/[id]/children/[childId]/view` -> `src/app/admin/users/[id]/children/[childId]/view/page.tsx`
 - `/admin/users/[id]/children/[childId]/edit` -> `src/app/admin/users/[id]/children/[childId]/edit/page.tsx`
 - `/admin/users/[id]/merge-children` -> `src/app/admin/users/[id]/merge-children/page.tsx`
@@ -168,6 +179,8 @@ active `ADMIN`. `SUPER_ADMIN` is a capability boost inside the admin profile.
   - `SUPER_ADMIN` capability only.
 - `/admin/audit-log` -> `src/app/admin/audit-log/page.tsx`
   - `SUPER_ADMIN` capability only.
+- `/admin/transport-admins` -> `src/app/admin/transport-admins/page.tsx`
+  - General-admin-only assignment and revocation of scoped transport grants.
 
 ### Forms
 
@@ -187,6 +200,24 @@ Methods below come from the current `route.ts` exports.
 - `POST` `/api/auth/request-password-reset` -> `src/app/api/auth/request-password-reset/route.ts`
 - `POST` `/api/auth/reset-password` -> `src/app/api/auth/reset-password/route.ts`
 - `POST` `/api/register` -> `src/app/api/register/route.ts`
+- `POST` `/api/transporte/register` -> `src/app/api/transporte/register/route.ts`
+  - Creates a `TRANSPORT_ONLY` account, disabled by default, and directs
+    existing emails to login or password recovery.
+- `GET, POST` `/api/transporte/children` -> `src/app/api/transporte/children/route.ts`
+  - Reads or creates minimal child data owned by the current account.
+- `PATCH` `/api/transporte/children/[childId]` -> `src/app/api/transporte/children/[childId]/route.ts`
+  - Updates only the transport group for an authorized child.
+- `PATCH` `/api/transporte/contact` -> `src/app/api/transporte/contact/route.ts`
+  - Saves only the signed-in user's contact phone.
+- `GET` `/api/transporte/schedule` -> `src/app/api/transporte/schedule/route.ts`
+- `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
+  - Lists own trips and transactionally adds trips with a capacity check.
+- `DELETE` `/api/transporte/reservations/[legId]` -> `src/app/api/transporte/reservations/[legId]/route.ts`
+  - Removes only an owned future trip leg without recorded payment.
+- `GET, POST` `/api/transporte/admin` -> `src/app/api/transporte/admin/route.ts`
+  - Transport-admin schedule, destination, attendance, and payment actions.
+- `GET, POST, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
+  - General-admin grant/revoke workflow with audit records.
 
 ### Users / Profile / Family API
 
@@ -194,6 +225,8 @@ Methods below come from the current `route.ts` exports.
 - `PATCH, DELETE` `/api/users/[id]` -> `src/app/api/users/[id]/route.ts`
 - `GET, POST` `/api/users/[id]/children` -> `src/app/api/users/[id]/children/route.ts`
 - `PUT, DELETE` `/api/users/[id]/children/[childId]` -> `src/app/api/users/[id]/children/[childId]/route.ts`
+  - Child create/update APIs store the 2027 cycle group; update APIs recalculate
+    on birth date changes and require confirmation for exceptions.
 - `GET` `/api/users/[id]/photo` -> `src/app/api/users/[id]/photo/route.ts`
 - `POST` `/api/users/[id]/reset-password` -> `src/app/api/users/[id]/reset-password/route.ts`
 - `PATCH` `/api/profile` -> `src/app/api/profile/route.ts`
@@ -376,6 +409,16 @@ Native iPhone and Android clients use bearer-token auth through these
 - Global styles: `src/app/globals.css`
 - Prisma schema: `prisma/schema.prisma`
 - Prisma client: `src/lib/prisma.ts`
+- 2027 cycle group assignment: `src/lib/cycle-2027-groups.ts` and
+  `src/components/cycle-2027-group-field.tsx`; child create/update APIs validate
+  the suggested or explicitly confirmed group.
+- Database security design and access matrix: `docs/security/database-access.md`
+- Prepared Supabase Data API lock-down: `prisma/migrations/20261126120000_lock_down_supabase_data_api/migration.sql`
+- Summer transport schema: `prisma/migrations/20261126110000_transport_summer/migration.sql`
+- Summer transport SQL checks: `prisma/security-tests/transport-security.sql`
+- Transport access and pricing helpers: `src/lib/transport/`
+- Staging SQL assertions for RLS/grants: `prisma/security-tests/data-api-lockdown.sql`
+- Family child access scope: `src/lib/family-access.ts`
 - Auth options: `src/lib/auth.ts`
 - Role helpers: `src/lib/roles.ts`
 - Route/page guards: `src/lib/role-guards.tsx`
@@ -402,6 +445,11 @@ Native iPhone and Android clients use bearer-token auth through these
 - `SUPER_ADMIN` is a capability used inside active `ADMIN`; it gates admin
   notifications and audit log.
 - Role switching uses `User.activeRole` plus `UserRoleAssignment` capabilities.
+- `TRANSPORT_ONLY` accounts are restricted by middleware to `/transporte/*`,
+  login/password-recovery pages, NextAuth endpoints, and `/api/transporte/*`;
+  other APIs return 403 and other pages redirect to the transport entry.
+  Mobile login and bearer-session validation also reject transport-only users.
+  Transport grants are independent from global `ADMIN`.
 
 ## Maintenance
 
