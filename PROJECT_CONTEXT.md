@@ -195,21 +195,24 @@ Database integrity notes:
   sessions and accesses PostgreSQL through server-side Prisma. It does not use
   Supabase Auth or the Supabase Data API directly.
 - `docs/security/database-access.md` records the access matrix and rollout
-  plan. The prepared migration `20261126120000_lock_down_supabase_data_api`
+  plan. The migration `20261126120000_lock_down_supabase_data_api`
   enables RLS on every public table, denies Data API roles by revoking their
   grants and adding restrictive deny policies, and keeps Prisma's server-only
   `postgres` database role operational.
+- Production applied the Data API lock-down and schema migrations on
+  2026-11-29. `SavedLocation` is protected by
+  `20261129130000_saved_location_data_api_lockdown`, applied after the
+  migration that creates it.
 - Do not create `auth.uid()` family policies while Hualas continues to use
   NextAuth. Family and child access must stay scoped in NextAuth/mobile APIs
   until a trusted identity bridge is designed.
 - Do not expose `DATABASE_URL`, the `postgres` role, or any `service_role` key
-  to browser code or API responses. Validate the prepared lock-down in staging
-  with `prisma/security-tests/data-api-lockdown.sql` before production rollout.
-- A live security-advisor and catalog check on 2026-11-26 still found 46/46
-  public tables without RLS and Data API grants on all 46. The new transport
-  tables also deny direct Data API roles. Keep
-  `TRANSPORT_REGISTRATION_ENABLED=false` until the lock-down SQL checks and
-  application isolation tests pass against staging.
+  to browser code or API responses. The live post-migration catalog check found
+  RLS on all 55 public tables, no SELECT grants for Data API roles, and a deny
+  policy on every table; both SQL lock-down checks passed. New public tables must
+  receive RLS and the restrictive deny policy in their creation or follow-up
+  migration. Keep `TRANSPORT_REGISTRATION_ENABLED=false` until transport smoke
+  checks are complete.
 
 ## Payment Rules
 

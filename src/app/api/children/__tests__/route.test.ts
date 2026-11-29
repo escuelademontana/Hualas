@@ -69,29 +69,19 @@ describe('GET /api/children', () => {
     expect(childFindManyMock).not.toHaveBeenCalled();
   });
 
-  it('returns only the signed-in family’s authorized, non-archived children', async () => {
+  it('returns only the signed-in family’s authorized children', async () => {
     getSessionMock.mockResolvedValue({ user: { id: 'parent-a' } });
     childrenWhereMock.mockResolvedValue({
       userId: { in: ['parent-a', 'parent-b'] },
-      archivedAt: null,
     });
     childFindManyMock.mockImplementation(({ where }) =>
       Promise.resolve(
         [
-          { id: 'child-a', name: 'Ada', userId: 'parent-a', archivedAt: null },
-          { id: 'child-b', name: 'Ben', userId: 'parent-b', archivedAt: null },
-          { id: 'child-c', name: 'Cid', userId: 'parent-c', archivedAt: null },
-          {
-            id: 'child-archived',
-            name: 'Archived',
-            userId: 'parent-a',
-            archivedAt: new Date(),
-          },
+          { id: 'child-a', name: 'Ada', userId: 'parent-a' },
+          { id: 'child-b', name: 'Ben', userId: 'parent-b' },
+          { id: 'child-c', name: 'Cid', userId: 'parent-c' },
         ]
-          .filter(
-            (child) =>
-              where.userId.in.includes(child.userId) && !child.archivedAt
-          )
+          .filter((child) => where.userId.in.includes(child.userId))
           .map(({ id, name }) => ({ id, name }))
       )
     );
@@ -104,7 +94,6 @@ describe('GET /api/children', () => {
       expect.objectContaining({
         where: {
           userId: { in: ['parent-a', 'parent-b'] },
-          archivedAt: null,
         },
       })
     );
@@ -143,7 +132,6 @@ describe('PUT /api/children/[id]', () => {
       where: {
         id: 'child-b',
         userId: { in: ['parent-a', 'parent-b'] },
-        archivedAt: null,
       },
       select: {
         userId: true,

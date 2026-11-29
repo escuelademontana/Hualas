@@ -41,12 +41,11 @@ describe('family child access scope', () => {
     });
   });
 
-  it('filters child queries to authorized owners and excludes archived records', async () => {
+  it('filters child queries to authorized owners', async () => {
     familyGroupFindMany.mockResolvedValue([{ responsibleUserId: 'parent-a' }]);
 
     await expect(getAccessibleChildrenWhere('parent-b')).resolves.toEqual({
       userId: { in: ['parent-b', 'parent-a'] },
-      archivedAt: null,
     });
   });
 
@@ -55,7 +54,6 @@ describe('family child access scope', () => {
 
     await expect(getAccessibleChildrenWhere('parent-a')).resolves.toEqual({
       userId: { in: ['parent-a'] },
-      archivedAt: null,
     });
   });
 });

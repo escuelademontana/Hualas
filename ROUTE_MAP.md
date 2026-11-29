@@ -413,7 +413,8 @@ Native iPhone and Android clients use bearer-token auth through these
   `src/components/cycle-2027-group-field.tsx`; child create/update APIs validate
   the suggested or explicitly confirmed group.
 - Database security design and access matrix: `docs/security/database-access.md`
-- Prepared Supabase Data API lock-down: `prisma/migrations/20261126120000_lock_down_supabase_data_api/migration.sql`
+- Applied Supabase Data API lock-down: `prisma/migrations/20261126120000_lock_down_supabase_data_api/migration.sql`
+- SavedLocation Data API lock-down: `prisma/migrations/20261129130000_saved_location_data_api_lockdown/migration.sql`
 - Summer transport schema: `prisma/migrations/20261126110000_transport_summer/migration.sql`
 - Summer transport SQL checks: `prisma/security-tests/transport-security.sql`
 - Transport access and pricing helpers: `src/lib/transport/`
