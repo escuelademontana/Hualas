@@ -146,23 +146,7 @@ export async function POST(request: Request) {
           throw new Error('reservation_closed');
         const dateById = new Map(days.map((day) => [day.id, day]));
 
-        const demand = new Map<
-          string,
-          {
-            serviceDayId: string;
-            direction: 'OUTBOUND' | 'RETURN';
-            count: number;
-          }
-        >();
         for (const leg of parsed.data.legs) {
-          const key = `${leg.serviceDayId}:${leg.direction}`;
-          const entry = demand.get(key) ?? {
-            serviceDayId: leg.serviceDayId,
-            direction: leg.direction,
-            count: 0,
-          };
-          entry.count += 1;
-          demand.set(key, entry);
           const existing = await tx.transportReservationLeg.findFirst({
             where: {
               reservation: {
@@ -177,20 +161,6 @@ export async function POST(request: Request) {
           });
           if (existing) throw new Error('leg_exists');
         }
-        for (const requested of demand.values()) {
-          const day = dateById.get(requested.serviceDayId)!;
-          const capacity = day.capacity ?? day.week.capacity;
-          const count = await tx.transportReservationLeg.count({
-            where: {
-              serviceDayId: requested.serviceDayId,
-              direction: requested.direction,
-              reservation: { status: 'ACTIVE' },
-            },
-          });
-          if (count + requested.count > capacity)
-            throw new Error('capacity_full');
-        }
-
         const perChild = new Map<string, typeof parsed.data.legs>();
         for (const leg of parsed.data.legs) {
           const list = perChild.get(leg.childId) ?? [];

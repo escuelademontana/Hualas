@@ -178,7 +178,8 @@ Database integrity notes:
   transport and authentication routes, and transport APIs scope children and
   trips to the signed-in account.
 - `/transporte/admin` lets active ADMINs configure schedules, service days,
-  prices, capacity, and group/day destinations. `/admin/transport-admins` lets
+  prices, and group/day destinations. Trafics are calculated automatically from
+  daily reservations using 15 or 19 seats per vehicle. `/admin/transport-admins` lets
   ADMINs find active professor accounts and grant or revoke separate transport
   permissions. New grants default to attendance and payment entry; schedule
   and destination permissions start disabled. A teacher's API response only

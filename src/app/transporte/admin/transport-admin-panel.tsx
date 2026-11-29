@@ -6,11 +6,11 @@ import {
   CYCLE_2027_GROUPS,
   getCycle2027GroupLabel,
 } from '@/lib/cycle-2027-groups';
+import { getTransportFleetPlan } from '@/lib/transport/fleet';
 
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
   const [message, setMessage] = useState('');
-  const [capacity, setCapacity] = useState<15 | 19>(15);
   const [dailyPrice, setDailyPrice] = useState(8000);
   const [fourDayPrice, setFourDayPrice] = useState(25000);
   const [weekName, setWeekName] = useState('');
@@ -77,7 +77,6 @@ export default function TransportAdminPanel() {
       endsAt: new Date(`${end}T23:59:59`).toISOString(),
       dailyPrice,
       fourDayPrice,
-      capacity,
       isPublished: true,
       days: serviceDays,
     });
@@ -90,7 +89,6 @@ export default function TransportAdminPanel() {
     setEnd(week.endsAt.slice(0, 10));
     setDailyPrice(week.dailyPrice);
     setFourDayPrice(week.fourDayPrice);
-    setCapacity(week.capacity);
     setDays(
       week.days
         .filter((day: any) => day.hasService)
@@ -159,17 +157,6 @@ export default function TransportAdminPanel() {
               />
             </label>
             <label className="text-sm">
-              Capacidad
-              <select
-                className="mt-1 block rounded border p-2"
-                value={capacity}
-                onChange={(e) => setCapacity(Number(e.target.value) as 15 | 19)}
-              >
-                <option value={15}>15 lugares</option>
-                <option value={19}>19 lugares</option>
-              </select>
-            </label>
-            <label className="text-sm">
               Precio por día
               <input
                 className="mt-1 block rounded border p-2"
@@ -193,6 +180,8 @@ export default function TransportAdminPanel() {
           <p className="mt-2 text-xs text-muted-foreground">
             Valores iniciales: $8.000 por día y $25.000 por la semana completa.
             Cada semana se programa de lunes a jueves y la salida es a las 9:00.
+            La flota de trafics de 15 o 19 asientos se calcula según las
+            inscripciones.
           </p>
           <Button className="mt-4" onClick={saveWeek}>
             {editingWeekId ? 'Guardar cambios' : 'Guardar y publicar semana'}
@@ -260,10 +249,7 @@ export default function TransportAdminPanel() {
         data.permissions?.managePayments) &&
         data.weeks.map((week: any) => (
           <section key={week.id} className="mt-8 rounded-xl border p-5">
-            <h2 className="text-xl font-semibold">
-              {week.name}
-              {week.capacity ? ` · capacidad ${week.capacity}` : ''}
-            </h2>
+            <h2 className="text-xl font-semibold">{week.name}</h2>
             {data.permissions?.manageSchedule && (
               <>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -282,10 +268,22 @@ export default function TransportAdminPanel() {
             )}
             {week.days.map((day: any) => (
               <div key={day.id} className="mt-5 border-t pt-4">
-                <h3 className="font-semibold">
-                  {day.date.slice(0, 10)} · capacidad{' '}
-                  {day.capacity ?? week.capacity} pasajeros por tramo
-                </h3>
+                {(() => {
+                  const outboundCount = day.trips.filter(
+                    (trip: any) => trip.direction === 'OUTBOUND'
+                  ).length;
+                  const fleet = getTransportFleetPlan(outboundCount);
+                  return (
+                    <h3 className="font-semibold">
+                      {day.date.slice(0, 10)} · {outboundCount} anotados ·{' '}
+                      {fleet.vans.length
+                        ? fleet.vans
+                            .map((seats) => `1 trafic de ${seats}`)
+                            .join(' + ')
+                        : 'sin trafics asignadas todavía'}
+                    </h3>
+                  );
+                })()}
                 {day.destinations.map((item: any) => (
                   <p key={item.id} className="text-xs text-muted-foreground">
                     {getCycle2027GroupLabel(item.groupName)}: {item.destination}
@@ -296,15 +294,11 @@ export default function TransportAdminPanel() {
                     const trips = day.trips.filter(
                       (trip: any) => trip.direction === direction
                     );
-                    const cap = day.capacity ?? week.capacity;
                     return (
                       <div key={direction} className="rounded bg-muted/40 p-3">
                         <p className="font-medium">
                           {direction === 'OUTBOUND' ? 'Ida' : 'Vuelta'} ·{' '}
-                          {trips.length}/{cap}
-                          {trips.length > cap
-                            ? ` · ${Math.ceil(trips.length / cap)} trafics necesarias`
-                            : ''}
+                          {trips.length} chicos
                         </p>
                         {trips.map((trip: any) => {
                           const selectedIds = payment.legIds

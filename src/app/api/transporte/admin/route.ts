@@ -18,7 +18,7 @@ const weekSchema = z.object({
   endsAt: z.string().datetime(),
   dailyPrice: z.number().int().min(0),
   fourDayPrice: z.number().int().min(0),
-  capacity: z.union([z.literal(15), z.literal(19)]),
+  capacity: z.union([z.literal(15), z.literal(19)]).optional(),
   isPublished: z.boolean(),
   days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(4),
 });
@@ -258,7 +258,7 @@ export async function POST(request: Request) {
               endsAt: new Date(data.endsAt),
               dailyPrice: data.dailyPrice,
               fourDayPrice: data.fourDayPrice,
-              capacity: data.capacity,
+              capacity: data.capacity ?? 15,
               isPublished: data.isPublished,
             },
           })
@@ -269,7 +269,7 @@ export async function POST(request: Request) {
               endsAt: new Date(data.endsAt),
               dailyPrice: data.dailyPrice,
               fourDayPrice: data.fourDayPrice,
-              capacity: data.capacity,
+              capacity: data.capacity ?? 15,
               isPublished: data.isPublished,
             },
           });
@@ -302,7 +302,7 @@ export async function POST(request: Request) {
           after: {
             weekId: week.id,
             days: data.days,
-            capacity: data.capacity,
+            capacityMode: 'automatic',
             dailyPrice: data.dailyPrice,
             fourDayPrice: data.fourDayPrice,
           },

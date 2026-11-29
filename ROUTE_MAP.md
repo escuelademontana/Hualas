@@ -35,10 +35,11 @@ route, update this file in the same change.
   - Own reservations; families can remove a future unpaid round trip until
     the 12-hour departure cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
-  - Active ADMINs manage weeks, capacity, destinations, passengers, attendance,
+  - Active ADMINs manage weeks, prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
     operation controls and data allowed by their attendance/payment scopes.
-    Group labels show only the animal name.
+    Group labels show only the animal name. The panel calculates 15/19-seat
+    van requirements from each day's bookings.
 - `/demo-transporte` -> `src/app/demo-transporte/page.tsx`
   - Public visual preview with fictional data; has no database or API writes.
 
@@ -223,7 +224,8 @@ Methods below come from the current `route.ts` exports.
     12-hour booking deadline.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
   - Lists own trips and transactionally adds only paired ida/vuelta legs, with
-    family ownership, group, deadline, and capacity checks.
+    family ownership, group and deadline checks. Fleet sizing scales
+    automatically by booking count using 15- or 19-seat vans.
 - `DELETE` `/api/transporte/reservations/[legId]` -> `src/app/api/transporte/reservations/[legId]/route.ts`
   - Removes both legs of an owned future round trip only when neither leg has
     payment recorded and the 12-hour deadline is open.
