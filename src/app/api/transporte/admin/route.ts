@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { basePrisma, prisma } from '@/lib/prisma';
+import { hasAdminCapability, isActiveAdmin } from '@/lib/roles';
 import {
   getTransportUser,
-  hasTransportAdminAccess,
+  canAccessTransportPanel,
+  getTransportPermissions,
 } from '@/lib/transport/access';
+import { isValidTransportWeek } from '@/lib/transport/schedule';
+import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 const weekSchema = z.object({
   action: z.literal('saveWeek'),
@@ -18,13 +20,15 @@ const weekSchema = z.object({
   fourDayPrice: z.number().int().min(0),
   capacity: z.union([z.literal(15), z.literal(19)]),
   isPublished: z.boolean(),
-  days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(14),
+  days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(4),
 });
 const destinationSchema = z.object({
   action: z.literal('destination'),
   weekId: z.string().min(1),
   serviceDayId: z.string().optional(),
-  groupName: z.string().trim().min(1).max(80),
+  groupName: z.enum(
+    CYCLE_2027_GROUPS.map(({ name }) => name) as [string, ...string[]]
+  ),
   destination: z.string().trim().min(1).max(120),
 });
 const attendanceSchema = z.object({
@@ -44,56 +48,161 @@ export async function GET() {
   const context = await getTransportUser();
   if (!context)
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
-  if (!(await hasTransportAdminAccess(context.user.id)))
+  const permissions = await getTransportPermissions(
+    context.user.id,
+    context.session
+  );
+  if (!canAccessTransportPanel(permissions))
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-  const weeks = await prisma.transportWeek.findMany({
-    include: {
-      days: {
-        orderBy: { date: 'asc' },
+  const isGlobalAdmin =
+    hasAdminCapability(context.session) && isActiveAdmin(context.session);
+  const weeks = isGlobalAdmin
+    ? await prisma.transportWeek.findMany({
         include: {
           destinations: true,
-          trips: {
-            where: { reservation: { status: 'ACTIVE' } },
+          days: {
+            where: { hasService: true },
+            orderBy: { date: 'asc' },
             include: {
-              reservation: {
+              destinations: true,
+              trips: {
+                where: { reservation: { status: 'ACTIVE' } },
                 include: {
-                  child: {
-                    select: {
-                      id: true,
-                      name: true,
-                      lastName: true,
-                      transportGroup: true,
+                  reservation: {
+                    include: {
+                      child: {
+                        select: {
+                          id: true,
+                          name: true,
+                          lastName: true,
+                          transportGroup: true,
+                          cycle2027Group: true,
+                        },
+                      },
+                      user: {
+                        select: { name: true, email: true, phone: true },
+                      },
                     },
                   },
-                  user: { select: { name: true, email: true, phone: true } },
-                },
-              },
-              paymentParts: {
-                include: {
-                  payment: {
-                    select: { amount: true, method: true, createdAt: true },
+                  paymentParts: {
+                    include: {
+                      payment: {
+                        select: { amount: true, method: true, createdAt: true },
+                      },
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    },
-    orderBy: { startsAt: 'desc' },
+        orderBy: { startsAt: 'desc' },
+      })
+    : await prisma.transportWeek.findMany({
+        select: {
+          id: true,
+          name: true,
+          capacity: true,
+          ...(permissions.manageSchedule
+            ? {
+                startsAt: true,
+                endsAt: true,
+                dailyPrice: true,
+                fourDayPrice: true,
+                capacity: true,
+                isPublished: true,
+              }
+            : {}),
+          days: {
+            where: { hasService: true },
+            orderBy: { date: 'asc' },
+            select: {
+              id: true,
+              date: true,
+              capacity: true,
+              hasService: true,
+              destinations: {
+                select: { id: true, groupName: true, destination: true },
+              },
+              ...(permissions.manageAttendance || permissions.managePayments
+                ? {
+                    trips: {
+                      where: { reservation: { status: 'ACTIVE' } },
+                      select: {
+                        id: true,
+                        direction: true,
+                        ...(permissions.managePayments ? { price: true } : {}),
+                        ...(permissions.manageAttendance
+                          ? { boardedAt: true }
+                          : {}),
+                        reservation: {
+                          select: {
+                            child: {
+                              select: {
+                                id: true,
+                                name: true,
+                                lastName: true,
+                                transportGroup: true,
+                                cycle2027Group: true,
+                              },
+                            },
+                          },
+                        },
+                        ...(permissions.managePayments
+                          ? {
+                              paymentParts: {
+                                select: {
+                                  amount: true,
+                                  payment: {
+                                    select: {
+                                      amount: true,
+                                      method: true,
+                                      createdAt: true,
+                                    },
+                                  },
+                                },
+                              },
+                            }
+                          : {}),
+                      },
+                    },
+                  }
+                : {}),
+            },
+          },
+          destinations: {
+            select: { id: true, groupName: true, destination: true },
+          },
+        },
+        orderBy: { startsAt: 'desc' },
+      });
+  return NextResponse.json({
+    weeks,
+    permissions,
   });
-  return NextResponse.json({ weeks });
 }
 
 export async function POST(request: Request) {
   const context = await getTransportUser();
   if (!context)
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
-  const session = await getServerSession(authOptions);
-  if (!(await hasTransportAdminAccess(context.user.id)))
+  const session = context.session;
+  const permissions = await getTransportPermissions(
+    context.user.id,
+    context.session
+  );
+  if (!canAccessTransportPanel(permissions))
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const body = await request.json().catch(() => null);
   const action = (body as { action?: string } | null)?.action;
+  const actionAllowed = {
+    saveWeek: permissions.manageSchedule,
+    destination: permissions.manageDestinations,
+    attendance: permissions.manageAttendance,
+    payment: permissions.managePayments,
+  }[action as 'saveWeek' | 'destination' | 'attendance' | 'payment'];
+  if (!actionAllowed)
+    return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const parsed =
     action === 'saveWeek'
       ? weekSchema.safeParse(body)
@@ -108,22 +217,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'invalid_data' }, { status: 400 });
   const data = parsed.data as any;
   if (data.action === 'saveWeek') {
-    if (new Date(data.endsAt) < new Date(data.startsAt))
+    if (
+      !isValidTransportWeek(data.startsAt, data.endsAt, data.days) ||
+      data.days.some(
+        (date: string) =>
+          new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) !== date
+      )
+    )
       return NextResponse.json(
-        { error: 'invalid_date_range' },
-        { status: 400 }
-      );
-    const validDays = data.days.every((date: string) => {
-      const parsedDate = new Date(`${date}T00:00:00.000Z`);
-      return (
-        parsedDate.toISOString().slice(0, 10) === date &&
-        date >= data.startsAt.slice(0, 10) &&
-        date <= data.endsAt.slice(0, 10)
-      );
-    });
-    if (!validDays)
-      return NextResponse.json(
-        { error: 'invalid_service_day' },
+        { error: 'invalid_service_week' },
         { status: 400 }
       );
     if (data.id) {
@@ -211,9 +313,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ week: saved });
   }
   if (data.action === 'destination') {
+    const week = await prisma.transportWeek.findUnique({
+      where: { id: data.weekId },
+      select: { id: true },
+    });
+    if (!week)
+      return NextResponse.json({ error: 'invalid_week' }, { status: 400 });
     const day = data.serviceDayId
       ? await prisma.transportServiceDay.findFirst({
-          where: { id: data.serviceDayId, weekId: data.weekId },
+          where: {
+            id: data.serviceDayId,
+            weekId: data.weekId,
+            hasService: true,
+          },
           select: { id: true },
         })
       : null;

@@ -6,12 +6,14 @@ import { signIn, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { priceSelectedDays } from '@/lib/transport/pricing';
+import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 type Child = {
   id: string;
   name: string;
   lastName: string | null;
   transportGroup: string | null;
+  cycle2027Group?: string | null;
 };
 type ServiceDay = {
   id: string;
@@ -20,6 +22,9 @@ type ServiceDay = {
   dailyPrice: number | null;
   fourDayPrice: number;
   hasService: boolean;
+  departureHour: number;
+  reservationDeadline: string;
+  reservationOpen: boolean;
   destinations: Array<{ groupName: string; destination: string }>;
 };
 
@@ -154,7 +159,11 @@ export default function TransportBooking() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        group: groups[child.id] ?? child.transportGroup ?? '',
+        group:
+          groups[child.id] ??
+          child.cycle2027Group ??
+          child.transportGroup ??
+          '',
       }),
     });
     if (!response.ok) {
@@ -178,12 +187,15 @@ export default function TransportBooking() {
     );
   };
 
-  const toggle = (childId: string, dayId: string, direction: string) => {
+  const toggleRoundTrip = (childId: string, dayId: string) => {
     const key = `${childId}:${dayId}`;
     setSelected((current) => {
-      const next = new Set(current[key] ?? []);
-      next.has(direction) ? next.delete(direction) : next.add(direction);
-      return { ...current, [key]: next };
+      if (current[key]?.size) {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return { ...current, [key]: new Set(['OUTBOUND', 'RETURN']) };
     });
   };
 
@@ -215,9 +227,11 @@ export default function TransportBooking() {
     setMessage(
       response.ok
         ? 'La reserva quedó guardada.'
-        : data.error === 'capacity_full'
-          ? 'Ese tramo ya completó su capacidad.'
-          : 'No se pudo confirmar. Revisá los datos y volvé a intentar.'
+        : data.error === 'child_group_required'
+          ? 'Elegí uno de los grupos del ciclo 2027 para cada chico antes de reservar.'
+          : data.error === 'capacity_full'
+            ? 'Ese tramo ya completó su capacidad.'
+            : 'No se pudo confirmar. Revisá los datos y volvé a intentar.'
     );
     if (response.ok) setSelected({});
     setLoading(false);
@@ -231,6 +245,9 @@ export default function TransportBooking() {
       direction,
     }));
   });
+  const selectedRoundTrips = Object.values(selected).filter(
+    (directions) => directions.size === 2
+  ).length;
   const estimatedTotal = children.reduce((total, child) => {
     const chosen = days.filter(
       (day) => selected[`${child.id}:${day.id}`]?.size
@@ -350,6 +367,10 @@ export default function TransportBooking() {
         <div>
           <h1 className="text-3xl font-bold">Transporte de verano</h1>
           <p className="mt-1 text-sm text-muted-foreground">
+            Servicio de lunes a jueves con salida a las 9:00. $8.000 por día o
+            $25.000 por la semana completa.
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
             Cuenta: {session.user?.email}
           </p>
         </div>
@@ -388,16 +409,38 @@ export default function TransportBooking() {
                 <span>
                   {child.name} {child.lastName}
                 </span>
-                <input
+                <select
                   className="rounded border p-1"
                   aria-label={`Grupo de ${child.name}`}
-                  placeholder="Grupo (opcional)"
-                  value={groups[child.id] ?? child.transportGroup ?? ''}
+                  disabled={Boolean(child.cycle2027Group)}
+                  value={
+                    groups[child.id] ??
+                    child.cycle2027Group ??
+                    child.transportGroup ??
+                    ''
+                  }
                   onChange={(event) =>
                     setGroups({ ...groups, [child.id]: event.target.value })
                   }
-                />
-                <Button variant="outline" onClick={() => saveChildGroup(child)}>
+                >
+                  <option value="">Elegí el grupo</option>
+                  {CYCLE_2027_GROUPS.map((group) => (
+                    <option key={group.name} value={group.name}>
+                      {group.label}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="outline"
+                  disabled={
+                    !(
+                      groups[child.id] ??
+                      child.cycle2027Group ??
+                      child.transportGroup
+                    )
+                  }
+                  onClick={() => saveChildGroup(child)}
+                >
                   Guardar grupo
                 </Button>
               </li>
@@ -425,19 +468,26 @@ export default function TransportBooking() {
             }
             required
           />
-          <input
+          <select
             className="rounded border p-2"
-            placeholder="Grupo (opcional)"
             value={newChild.group}
             onChange={(e) =>
               setNewChild({ ...newChild, group: e.target.value })
             }
-          />
-          <Button>Agregar chico</Button>
+            required
+          >
+            <option value="">Elegí el grupo</option>
+            {CYCLE_2027_GROUPS.map((group) => (
+              <option key={group.name} value={group.name}>
+                {group.label}
+              </option>
+            ))}
+          </select>
+          <Button disabled={!newChild.group}>Agregar chico</Button>
         </form>
       </section>
       <section className="mt-8">
-        <h2 className="text-xl font-semibold">Elegí días y tramos</h2>
+        <h2 className="text-xl font-semibold">Elegí los días</h2>
         {!children.length && (
           <p className="mt-2 text-sm text-muted-foreground">
             Agregá o cargá un chico en tu cuenta para continuar.
@@ -453,8 +503,22 @@ export default function TransportBooking() {
                   month: 'long',
                 })}{' '}
                 · ${Number(day.dailyPrice ?? 8000).toLocaleString('es-AR')} por
-                día
+                día · salida {day.departureHour}:00
               </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {day.reservationOpen
+                  ? `Reservas hasta ${new Intl.DateTimeFormat('es-AR', {
+                      timeZone: 'America/Argentina/Buenos_Aires',
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }).format(
+                      new Date(day.reservationDeadline)
+                    )} (12 horas antes).`
+                  : 'El plazo para reservar este día ya cerró.'}
+              </p>
               {day.destinations.map((destination) => (
                 <p
                   key={destination.groupName}
@@ -471,21 +535,17 @@ export default function TransportBooking() {
                   <span className="min-w-36">
                     {child.name} {child.lastName}
                   </span>
-                  {[
-                    ['OUTBOUND', 'Ida'],
-                    ['RETURN', 'Vuelta'],
-                  ].map(([value, label]) => (
-                    <label key={value} className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={
-                          selected[`${child.id}:${day.id}`]?.has(value) ?? false
-                        }
-                        onChange={() => toggle(child.id, day.id, value)}
-                      />
-                      {label}
-                    </label>
-                  ))}
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      disabled={!day.reservationOpen}
+                      checked={
+                        (selected[`${child.id}:${day.id}`]?.size ?? 0) === 2
+                      }
+                      onChange={() => toggleRoundTrip(child.id, day.id)}
+                    />
+                    Ida y vuelta
+                  </label>
                 </div>
               ))}
             </article>
@@ -495,13 +555,14 @@ export default function TransportBooking() {
           <div className="mt-5 rounded-xl border p-4">
             <h3 className="font-semibold">Revisá tu reserva</h3>
             <p className="mt-1 text-sm">
-              {selectedLegs.length} tramos seleccionados · total estimado $
+              {selectedRoundTrips} reservas de ida y vuelta · total estimado $
               {estimatedTotal.toLocaleString('es-AR')}
             </p>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              La tarifa diaria se cobra una vez por chico y día. Cuatro días
-              consecutivos usan el precio configurado para ese paquete. El pago
-              se hace en el lugar.
+              La semana completa de lunes a jueves cuesta $25.000 por chico; si
+              elegís menos días, se cobra $8.000 por cada día seleccionado. Para
+              usar la tarifa semanal, seleccioná los cuatro días y confirmalos
+              juntos. El pago se hace en el lugar.
             </p>
             <Button
               disabled={

@@ -46,6 +46,11 @@ describe('POST /api/transporte/reservations', () => {
               serviceDayId: 'day-1',
               direction: 'OUTBOUND',
             },
+            {
+              childId: 'child-from-family-b',
+              serviceDayId: 'day-1',
+              direction: 'RETURN',
+            },
           ],
         }),
       })
@@ -71,7 +76,13 @@ describe('POST /api/transporte/reservations', () => {
   it('allows a tutor to book an authorized family-group child under their own account', async () => {
     const tx = {
       child: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'child-of-responsible' }]),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'child-of-responsible',
+            transportGroup: 'Sala de 3 — Monitos del monte',
+            cycle2027Group: null,
+          },
+        ]),
       },
       transportServiceDay: {
         findMany: jest.fn().mockResolvedValue([
@@ -113,13 +124,18 @@ describe('POST /api/transporte/reservations', () => {
               serviceDayId: 'day-1',
               direction: 'OUTBOUND',
             },
+            {
+              childId: 'child-of-responsible',
+              serviceDayId: 'day-1',
+              direction: 'RETURN',
+            },
           ],
         }),
       })
     );
 
     expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ added: 1 });
+    expect(await response.json()).toEqual({ added: 2 });
     expect(tx.transportReservation.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -148,5 +164,25 @@ describe('POST /api/transporte/reservations', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'duplicate_leg' });
     expect(basePrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('requires ida and vuelta together for each child and day', async () => {
+    const response = await POST(
+      new Request('http://localhost/api/transporte/reservations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          legs: [
+            {
+              childId: 'child-a',
+              serviceDayId: 'day-1',
+              direction: 'OUTBOUND',
+            },
+          ],
+        }),
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'round_trip_required' });
   });
 });

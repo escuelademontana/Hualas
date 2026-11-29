@@ -561,15 +561,19 @@ model TransportPaymentPart {
 }
 
 model TransportAdminGrant {
-  id          String    @id @default(cuid())
-  userId      String
-  grantedById String
-  grantedAt   DateTime  @default(now())
-  revokedById String?
-  revokedAt   DateTime?
-  user        User      @relation("TransportAdminGrantee", fields: [userId], references: [id], onDelete: Cascade)
-  grantedBy   User      @relation("TransportAdminGrantor", fields: [grantedById], references: [id])
-  revokedBy   User?     @relation("TransportAdminRevoker", fields: [revokedById], references: [id])
+  id                    String    @id @default(cuid())
+  userId                String
+  grantedById           String
+  grantedAt             DateTime  @default(now())
+  revokedById           String?
+  revokedAt             DateTime?
+  canManageSchedule     Boolean   @default(false)
+  canManageDestinations Boolean   @default(false)
+  canManageAttendance   Boolean   @default(false)
+  canManagePayments     Boolean   @default(false)
+  user                  User      @relation("TransportAdminGrantee", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy             User      @relation("TransportAdminGrantor", fields: [grantedById], references: [id])
+  revokedBy             User?     @relation("TransportAdminRevoker", fields: [revokedById], references: [id])
 
   @@index([userId, revokedAt])
 }

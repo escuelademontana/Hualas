@@ -2,7 +2,7 @@
 
 This file maps the current Next.js App Router surface.
 
-Last audited: 2026-11-26.
+Last audited: 2026-11-29.
 
 Use this before changing pages or API routes. If you add, move, or delete a
 route, update this file in the same change.
@@ -32,9 +32,15 @@ route, update this file in the same change.
   - Optional summer transport registration and booking. Family registration is
     closed unless `TRANSPORT_REGISTRATION_ENABLED=true` after security checks.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
-  - Own reservations and permitted corrections of future unpaid legs.
+  - Own reservations; families can remove a future unpaid round trip until
+    the 12-hour departure cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
-  - Scoped schedule, passengers, capacity, attendance, and payment management.
+  - Active ADMINs manage weeks, capacity, destinations, passengers, attendance,
+    and payments. Professors with explicit transport grants see only the
+    operation controls and data allowed by their attendance/payment scopes.
+    Group labels show only the animal name.
+- `/demo-transporte` -> `src/app/demo-transporte/page.tsx`
+  - Public visual preview with fictional data; has no database or API writes.
 
 ### Auth
 
@@ -180,7 +186,8 @@ active `ADMIN`. `SUPER_ADMIN` is a capability boost inside the admin profile.
 - `/admin/audit-log` -> `src/app/admin/audit-log/page.tsx`
   - `SUPER_ADMIN` capability only.
 - `/admin/transport-admins` -> `src/app/admin/transport-admins/page.tsx`
-  - General-admin-only assignment and revocation of scoped transport grants.
+  - Active ADMINs grant, edit, and revoke separate transport permissions for
+    active professors. New grants default to attendance and payments.
 
 ### Forms
 
@@ -203,6 +210,8 @@ Methods below come from the current `route.ts` exports.
 - `POST` `/api/transporte/register` -> `src/app/api/transporte/register/route.ts`
   - Creates a `TRANSPORT_ONLY` account, disabled by default, and directs
     existing emails to login or password recovery.
+- `GET` `/api/transporte/access` -> `src/app/api/transporte/access/route.ts`
+  - Returns only whether the signed-in user can open the transport staff panel.
 - `GET, POST` `/api/transporte/children` -> `src/app/api/transporte/children/route.ts`
   - Reads or creates minimal child data owned by the current account.
 - `PATCH` `/api/transporte/children/[childId]` -> `src/app/api/transporte/children/[childId]/route.ts`
@@ -210,14 +219,21 @@ Methods below come from the current `route.ts` exports.
 - `PATCH` `/api/transporte/contact` -> `src/app/api/transporte/contact/route.ts`
   - Saves only the signed-in user's contact phone.
 - `GET` `/api/transporte/schedule` -> `src/app/api/transporte/schedule/route.ts`
+  - Publishes Monday–Thursday service days with 9:00 departure and the
+    12-hour booking deadline.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
-  - Lists own trips and transactionally adds trips with a capacity check.
+  - Lists own trips and transactionally adds only paired ida/vuelta legs, with
+    family ownership, group, deadline, and capacity checks.
 - `DELETE` `/api/transporte/reservations/[legId]` -> `src/app/api/transporte/reservations/[legId]/route.ts`
-  - Removes only an owned future trip leg without recorded payment.
+  - Removes both legs of an owned future round trip only when neither leg has
+    payment recorded and the 12-hour deadline is open.
 - `GET, POST` `/api/transporte/admin` -> `src/app/api/transporte/admin/route.ts`
-  - Transport-admin schedule, destination, attendance, and payment actions.
-- `GET, POST, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
-  - General-admin grant/revoke workflow with audit records.
+  - ADMINs configure schedules and destinations. Explicit staff scopes gate
+    schedule, destination, attendance, and payment mutations separately; GET
+    omits guardian and payment data unless the caller has the matching grant.
+- `GET, POST, PATCH, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
+  - Active ADMINs grant, edit, and revoke four scoped transport capabilities
+    for active professors, with audit records.
 
 ### Users / Profile / Family API
 
@@ -412,6 +428,15 @@ Native iPhone and Android clients use bearer-token auth through these
 - 2027 cycle group assignment: `src/lib/cycle-2027-groups.ts` and
   `src/components/cycle-2027-group-field.tsx`; child create/update APIs validate
   the suggested or explicitly confirmed group.
+- Transport schedule and reservation timing: `src/lib/transport/schedule.ts`;
+  it defines Buenos Aires 9:00 departure, the 12-hour cutoff, and Monday to
+  Thursday week validation. Transport child and destination forms reuse
+  `CYCLE_2027_GROUPS` from `src/lib/cycle-2027-groups.ts`.
+- Transport staff permissions are stored on `TransportAdminGrant` and resolved
+  in `src/lib/transport/access.ts`. Migration
+  `prisma/migrations/20261129150000_transport_scoped_staff_permissions/`
+  adds schedule, destinations, attendance, and payment flags while retaining
+  previous grant behavior.
 - Database security design and access matrix: `docs/security/database-access.md`
 - Applied Supabase Data API lock-down: `prisma/migrations/20261126120000_lock_down_supabase_data_api/migration.sql`
 - SavedLocation Data API lock-down: `prisma/migrations/20261129130000_saved_location_data_api_lockdown/migration.sql`
@@ -451,6 +476,9 @@ Native iPhone and Android clients use bearer-token auth through these
   other APIs return 403 and other pages redirect to the transport entry.
   Mobile login and bearer-session validation also reject transport-only users.
   Transport grants are independent from global `ADMIN`.
+- In `/transporte/admin`, professors need explicit `TransportAdminGrant`
+  permissions. Each action is checked separately, and GET selects only the
+  passenger, attendance, and payment fields required by those permissions.
 
 ## Maintenance
 

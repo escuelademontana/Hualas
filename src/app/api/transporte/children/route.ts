@@ -6,16 +6,14 @@ import {
   transportRegistrationEnabled,
 } from '@/lib/transport/access';
 import { getAccessibleChildrenWhere } from '@/lib/family-access';
+import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 const childSchema = z.object({
   name: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(100),
-  group: z
-    .string()
-    .trim()
-    .max(80)
-    .optional()
-    .transform((value) => value || null),
+  group: z.enum(
+    CYCLE_2027_GROUPS.map(({ name }) => name) as [string, ...string[]]
+  ),
 });
 
 export async function GET() {
@@ -33,7 +31,13 @@ export async function GET() {
   ) {
     const children = await prisma.child.findMany({
       where: await getAccessibleChildrenWhere(context.user.id),
-      select: { id: true, name: true, lastName: true, transportGroup: true },
+      select: {
+        id: true,
+        name: true,
+        lastName: true,
+        transportGroup: true,
+        cycle2027Group: true,
+      },
       orderBy: [{ lastName: 'asc' }, { name: 'asc' }],
     });
     const adult = await prisma.user.findUnique({
@@ -89,6 +93,7 @@ export async function POST(request: Request) {
             name: true,
             lastName: true,
             transportGroup: true,
+            cycle2027Group: true,
           },
         });
         await tx.dbAuditLog.create({

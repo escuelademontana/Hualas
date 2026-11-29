@@ -25,8 +25,8 @@ export default function MyTransportReservationsPage() {
     });
     setNotice(
       response.ok
-        ? 'El tramo se quitó de la reserva.'
-        : 'Ese tramo ya no se puede corregir desde la cuenta. Contactá al equipo de transporte.'
+        ? 'Se quitaron la ida y la vuelta de ese día.'
+        : 'Ese viaje ya no se puede corregir desde la cuenta. Contactá al equipo de transporte.'
     );
     if (response.ok) {
       const data = await fetch('/api/transporte/reservations').then((value) =>
@@ -80,18 +80,20 @@ export default function MyTransportReservationsPage() {
                   · {leg.direction === 'OUTBOUND' ? 'Ida' : 'Vuelta'} · $
                   {leg.price.toLocaleString('es-AR')}
                   {leg.boardedAt ? ' · Asistencia registrada' : ''}
-                  <button
-                    className="text-xs underline"
-                    onClick={() => cancelLeg(leg.id)}
-                  >
-                    Quitar tramo futuro sin pago
-                  </button>
+                  {leg.direction === 'OUTBOUND' && (
+                    <button
+                      className="text-xs underline"
+                      onClick={() => cancelLeg(leg.id)}
+                    >
+                      Quitar ida y vuelta futura sin pago
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-xs text-muted-foreground">
-              Los cambios de viaje se solicitan al equipo de transporte según
-              las reglas del servicio.
+              La tarifa diaria cubre ida y vuelta. Para corregir una reserva con
+              pago registrado, contactá al equipo de transporte.
             </p>
           </article>
         ))}

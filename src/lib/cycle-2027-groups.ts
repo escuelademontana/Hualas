@@ -1,35 +1,86 @@
 export const CYCLE_2027_GROUPS = [
   {
     name: 'Sala de 3 — Monitos del monte',
+    label: 'Monitos del monte',
     from: '2023-07-01',
     to: '2024-06-30',
   },
-  { name: 'Sala de 4 — Cáchañas', from: '2022-07-01', to: '2023-06-30' },
-  { name: 'Sala de 5 — Gatitos huiña', from: '2021-07-01', to: '2022-06-30' },
-  { name: '1.º grado — Huillín', from: '2020-07-01', to: '2021-06-30' },
-  { name: '2.º grado — Zorro', from: '2019-07-01', to: '2020-06-30' },
-  { name: '3.º grado — Huemul', from: '2018-07-01', to: '2019-06-30' },
-  { name: '4.º grado — Águila mora', from: '2017-07-01', to: '2018-06-30' },
-  { name: '5.º grado — Pumas', from: '2016-07-01', to: '2017-06-30' },
+  {
+    name: 'Sala de 4 — Cáchañas',
+    label: 'Cáchañas',
+    from: '2022-07-01',
+    to: '2023-06-30',
+  },
+  {
+    name: 'Sala de 5 — Gatitos huiña',
+    label: 'Gatitos huiña',
+    from: '2021-07-01',
+    to: '2022-06-30',
+  },
+  {
+    name: '1.º grado — Huillín',
+    label: 'Huillín',
+    from: '2020-07-01',
+    to: '2021-06-30',
+  },
+  {
+    name: '2.º grado — Zorro',
+    label: 'Zorro',
+    from: '2019-07-01',
+    to: '2020-06-30',
+  },
+  {
+    name: '3.º grado — Huemul',
+    label: 'Huemul',
+    from: '2018-07-01',
+    to: '2019-06-30',
+  },
+  {
+    name: '4.º grado — Águila mora',
+    label: 'Águila mora',
+    from: '2017-07-01',
+    to: '2018-06-30',
+  },
+  {
+    name: '5.º grado — Pumas',
+    label: 'Pumas',
+    from: '2016-07-01',
+    to: '2017-06-30',
+  },
   {
     name: '6.º grado — Caballito del diablo',
+    label: 'Caballito del diablo',
     from: '2015-07-01',
     to: '2016-06-30',
   },
-  { name: '7.º grado — Cóndor', from: '2014-07-01', to: '2015-06-30' },
+  {
+    name: '7.º grado — Cóndor',
+    label: 'Cóndor',
+    from: '2014-07-01',
+    to: '2015-06-30',
+  },
   {
     name: '1.º año de secundaria — Lanin',
+    label: 'Lanin',
     from: '2013-07-01',
     to: '2014-06-30',
   },
   {
     name: '2.º año de secundaria — Lanin',
+    label: 'Lanin',
     from: '2012-07-01',
     to: '2013-06-30',
   },
 ] as const;
 
 export type Cycle2027Group = (typeof CYCLE_2027_GROUPS)[number]['name'];
+
+export function getCycle2027GroupLabel(groupName: string | null | undefined) {
+  if (!groupName) return null;
+  return (
+    CYCLE_2027_GROUPS.find(({ name }) => name === groupName)?.label ?? groupName
+  );
+}
 
 export function suggestCycle2027Group(
   birthDate: string | Date | null | undefined

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CYCLE_2027_GROUPS,
+  getCycle2027GroupLabel,
   suggestCycle2027Group,
   type Cycle2027Group,
 } from '@/lib/cycle-2027-groups';
@@ -51,15 +52,15 @@ export default function Cycle2027GroupField({
         className="w-full rounded-md border bg-background px-3 py-2 text-sm"
       >
         <option value="">Elegir grupo</option>
-        {CYCLE_2027_GROUPS.map(({ name }) => (
+        {CYCLE_2027_GROUPS.map(({ name, label }) => (
           <option key={name} value={name}>
-            {name}
+            {label}
           </option>
         ))}
       </select>
       {suggested ? (
         <p className="text-sm text-muted-foreground">
-          Sugerido por fecha de nacimiento: {suggested}
+          Sugerido por fecha de nacimiento: {getCycle2027GroupLabel(suggested)}
           {manual ? ' (cambio confirmado manualmente)' : ''}.
         </p>
       ) : (
@@ -79,8 +80,9 @@ export default function Cycle2027GroupField({
             Confirmar cambio de grupo
           </h3>
           <p className="text-sm">
-            Grupo sugerido por fecha: {suggested ?? 'sin asignación automática'}
-            . Grupo elegido: {pending}.
+            Grupo sugerido por fecha:{' '}
+            {getCycle2027GroupLabel(suggested) ?? 'sin asignación automática'}.{' '}
+            Grupo elegido: {getCycle2027GroupLabel(pending)}.
           </p>
           <p className="text-sm">¿Confirmás esta asignación?</p>
           <div className="flex gap-2">

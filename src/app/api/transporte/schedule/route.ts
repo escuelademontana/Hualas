@@ -4,6 +4,11 @@ import {
   transportRegistrationEnabled,
 } from '@/lib/transport/access';
 import { prisma } from '@/lib/prisma';
+import {
+  getTransportReservationDeadline,
+  isTransportReservationOpen,
+  TRANSPORT_DEPARTURE_HOUR,
+} from '@/lib/transport/schedule';
 
 export async function GET() {
   if (!transportRegistrationEnabled())
@@ -28,5 +33,15 @@ export async function GET() {
     },
     orderBy: { startsAt: 'asc' },
   });
-  return NextResponse.json({ weeks });
+  return NextResponse.json({
+    weeks: weeks.map((week) => ({
+      ...week,
+      days: week.days.map((day) => ({
+        ...day,
+        departureHour: TRANSPORT_DEPARTURE_HOUR,
+        reservationDeadline: getTransportReservationDeadline(day.date),
+        reservationOpen: isTransportReservationOpen(day.date),
+      })),
+    })),
+  });
 }

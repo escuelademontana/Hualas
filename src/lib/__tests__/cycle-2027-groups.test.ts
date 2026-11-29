@@ -1,10 +1,31 @@
 import {
   CYCLE_2027_GROUPS,
+  getCycle2027GroupLabel,
   resolveCycle2027Group,
   suggestCycle2027Group,
 } from '@/lib/cycle-2027-groups';
 
 describe('grupos del ciclo 2027', () => {
+  it('muestra solo el nombre del animal y conserva la misma etiqueta para Lanin', () => {
+    expect(CYCLE_2027_GROUPS.map(({ label }) => label)).toEqual([
+      'Monitos del monte',
+      'Cáchañas',
+      'Gatitos huiña',
+      'Huillín',
+      'Zorro',
+      'Huemul',
+      'Águila mora',
+      'Pumas',
+      'Caballito del diablo',
+      'Cóndor',
+      'Lanin',
+      'Lanin',
+    ]);
+    expect(getCycle2027GroupLabel('Sala de 3 — Monitos del monte')).toBe(
+      'Monitos del monte'
+    );
+  });
+
   it.each(
     CYCLE_2027_GROUPS.flatMap(({ name, from, to }) => [
       [from, name],

@@ -6,6 +6,7 @@ import {
   transportRegistrationEnabled,
 } from '@/lib/transport/access';
 import { getAccessibleChildrenWhere } from '@/lib/family-access';
+import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 export async function PATCH(
   request: Request,
@@ -21,12 +22,9 @@ export async function PATCH(
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
   const parsed = z
     .object({
-      group: z
-        .string()
-        .trim()
-        .max(80)
-        .optional()
-        .transform((value) => value || null),
+      group: z.enum(
+        CYCLE_2027_GROUPS.map(({ name }) => name) as [string, ...string[]]
+      ),
     })
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success)

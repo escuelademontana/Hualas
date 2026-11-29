@@ -70,11 +70,31 @@ export default function Navbar() {
   const { lang, setLang } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userLinksOpen, setUserLinksOpen] = useState(false);
+  const [canAccessTransport, setCanAccessTransport] = useState(false);
   const { chatUnreadCount } = useNotifications();
   const hasUnreadMessages = chatUnreadCount > 0;
   const [photoFailed, setPhotoFailed] = useState(false);
   const [cartItemsCount, setCartItemsCount] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!isProfessor) {
+      setCanAccessTransport(false);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/transporte/access')
+      .then((response) => (response.ok ? response.json() : { allowed: false }))
+      .then((data) => {
+        if (!cancelled) setCanAccessTransport(Boolean(data.allowed));
+      })
+      .catch(() => {
+        if (!cancelled) setCanAccessTransport(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isProfessor, session?.user?.id]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -257,7 +277,7 @@ export default function Navbar() {
             </Link>
           )}
           {isMemberRole && renderNewsLink()}
-          {isProfessor && (
+          {isProfessor && canAccessTransport && (
             <>
               <Link
                 href="/professor/students"
@@ -265,6 +285,13 @@ export default function Navbar() {
                 prefetch={true}
               >
                 Mis grupos
+              </Link>
+              <Link
+                href="/transporte/admin"
+                className={navLinkClass('/transporte/admin')}
+                prefetch={true}
+              >
+                Destinos de transporte
               </Link>
               {renderNewsLink()}
             </>
@@ -277,6 +304,20 @@ export default function Navbar() {
                 className={navLinkClass('/admin/users')}
               >
                 {t.users}
+              </Link>
+              <Link
+                href="/transporte/admin"
+                className={navLinkClass('/transporte/admin')}
+                prefetch={true}
+              >
+                Administración de transporte
+              </Link>
+              <Link
+                href="/admin/transport-admins"
+                className={navLinkClass('/admin/transport-admins')}
+                prefetch={true}
+              >
+                Permisos de transporte
               </Link>
               <Link
                 href="/admin/forms"
@@ -632,6 +673,22 @@ export default function Navbar() {
                     {t.users}
                   </Link>
                   <Link
+                    href="/transporte/admin"
+                    className={navLinkClass('/transporte/admin')}
+                    onClick={() => setMenuOpen(false)}
+                    prefetch={true}
+                  >
+                    Administración de transporte
+                  </Link>
+                  <Link
+                    href="/admin/transport-admins"
+                    className={navLinkClass('/admin/transport-admins')}
+                    onClick={() => setMenuOpen(false)}
+                    prefetch={true}
+                  >
+                    Permisos de transporte
+                  </Link>
+                  <Link
                     href="/admin/forms"
                     className={navLinkClass('/admin/forms')}
                     onClick={() => setMenuOpen(false)}
@@ -670,7 +727,7 @@ export default function Navbar() {
                   {t.accounting}
                 </Link>
               )}
-              {isProfessor && (
+              {isProfessor && canAccessTransport && (
                 <>
                   <Link
                     href="/professor/students"
@@ -679,6 +736,14 @@ export default function Navbar() {
                     prefetch={true}
                   >
                     Mis grupos
+                  </Link>
+                  <Link
+                    href="/transporte/admin"
+                    className={navLinkClass('/transporte/admin')}
+                    onClick={() => setMenuOpen(false)}
+                    prefetch={true}
+                  >
+                    Destinos de transporte
                   </Link>
                   {renderNewsLink(() => setMenuOpen(false))}
                 </>

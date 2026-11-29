@@ -8,6 +8,8 @@ import {
 } from '@/lib/transport/access';
 import { priceSelectedDays } from '@/lib/transport/pricing';
 import { getAccessibleChildrenWhere } from '@/lib/family-access';
+import { isTransportReservationOpen } from '@/lib/transport/schedule';
+import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 const legsSchema = z.object({
   legs: z
@@ -75,6 +77,23 @@ export async function POST(request: Request) {
   if (unique.size !== parsed.data.legs.length)
     return NextResponse.json({ error: 'duplicate_leg' }, { status: 400 });
 
+  const legsByChildDay = new Map<string, Set<string>>();
+  for (const leg of parsed.data.legs) {
+    const key = `${leg.childId}:${leg.serviceDayId}`;
+    const directions = legsByChildDay.get(key) ?? new Set<string>();
+    directions.add(leg.direction);
+    legsByChildDay.set(key, directions);
+  }
+  if (
+    Array.from(legsByChildDay.values()).some(
+      (directions) =>
+        directions.size !== 2 ||
+        !directions.has('OUTBOUND') ||
+        !directions.has('RETURN')
+    )
+  )
+    return NextResponse.json({ error: 'round_trip_required' }, { status: 400 });
+
   try {
     const result = await basePrisma.$transaction(
       async (tx) => {
@@ -86,10 +105,26 @@ export async function POST(request: Request) {
         );
         const children = await tx.child.findMany({
           where: { AND: [authorizedChildren, { id: { in: childIds } }] },
-          select: { id: true },
+          select: {
+            id: true,
+            transportGroup: true,
+            cycle2027Group: true,
+          },
         });
         if (children.length !== childIds.length)
           throw new Error('child_forbidden');
+        const validGroups = new Set<string>(
+          CYCLE_2027_GROUPS.map(({ name }) => name)
+        );
+        if (
+          children.some(
+            (child) =>
+              !validGroups.has(
+                child.cycle2027Group ?? child.transportGroup ?? ''
+              )
+          )
+        )
+          throw new Error('child_group_required');
         const dayIds = Array.from(
           new Set(parsed.data.legs.map((leg) => leg.serviceDayId))
         );
@@ -107,6 +142,8 @@ export async function POST(request: Request) {
         });
         if (days.length !== dayIds.length)
           throw new Error('service_unavailable');
+        if (days.some((day) => !isTransportReservationOpen(day.date)))
+          throw new Error('reservation_closed');
         const dateById = new Map(days.map((day) => [day.id, day]));
 
         const demand = new Map<
@@ -239,7 +276,11 @@ export async function POST(request: Request) {
     const reason = error instanceof Error ? error.message : '';
     const code = (error as { code?: string })?.code;
     const status =
-      reason === 'capacity_full' || reason === 'leg_exists' || code === 'P2034'
+      reason === 'capacity_full' ||
+      reason === 'leg_exists' ||
+      reason === 'reservation_closed' ||
+      reason === 'child_group_required' ||
+      code === 'P2034'
         ? 409
         : reason === 'child_forbidden'
           ? 403

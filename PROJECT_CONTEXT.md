@@ -177,10 +177,27 @@ Database integrity notes:
   route isolation pass in staging. Transport-only accounts can use only
   transport and authentication routes, and transport APIs scope children and
   trips to the signed-in account.
-- `/transporte/admin` manages schedules, service days, configurable prices,
-  capacity, group/day destinations, passengers, attendance, and in-person
-  payments. General admins assign or revoke transport admin access at
-  `/admin/transport-admins`; each change is logged in `DbAuditLog`.
+- `/transporte/admin` lets active ADMINs configure schedules, service days,
+  prices, capacity, and group/day destinations. `/admin/transport-admins` lets
+  ADMINs find active professor accounts and grant or revoke separate transport
+  permissions. New grants default to attendance and payment entry; schedule
+  and destination permissions start disabled. A teacher's API response only
+  includes information needed by their grants: attendance grants expose
+  passenger names and boarding state; payment grants expose passenger names,
+  fares, and payment status, without guardian contact data. Transport groups
+  reuse `CYCLE_2027_GROUPS`; families see animal-only group labels while the
+  existing canonical group values and date ranges remain stable for stored
+  assignments. Families select from those groups for
+  transport-only children, while linked Hualas children use their assigned
+  cycle group.
+  Service runs Monday through Thursday at 9:00 Argentina time. A day costs
+  $8,000 per child for the round trip; reserving all four days of a week costs
+  $25,000. Families can reserve or cancel an unpaid round trip until 12 hours
+  before departure. General admins assign or revoke transport admin access at
+  `/admin/transport-admins`; each permission grant, edit, and revocation is
+  logged in `DbAuditLog`. `TransportAdminGrant` stores its four separate
+  capability flags; historical grants keep their prior full access during the
+  additive migration.
 - Mobile bearer login and session validation also reject
   `TRANSPORT_ONLY` accounts.
 - Cookie-authenticated API mutations require a same-origin `Origin` header.

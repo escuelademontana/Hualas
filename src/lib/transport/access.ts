@@ -1,7 +1,29 @@
 import { getServerSession } from 'next-auth';
+import type { Session } from 'next-auth';
 import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
-import { hasAdminCapability } from '@/lib/roles';
+import { hasAdminCapability, isActiveAdmin } from '@/lib/roles';
+
+export type TransportPermissions = {
+  manageSchedule: boolean;
+  manageDestinations: boolean;
+  manageAttendance: boolean;
+  managePayments: boolean;
+};
+
+const NO_TRANSPORT_PERMISSIONS: TransportPermissions = {
+  manageSchedule: false,
+  manageDestinations: false,
+  manageAttendance: false,
+  managePayments: false,
+};
+
+const FULL_TRANSPORT_PERMISSIONS: TransportPermissions = {
+  manageSchedule: true,
+  manageDestinations: true,
+  manageAttendance: true,
+  managePayments: true,
+};
 
 export const transportRegistrationEnabled = () =>
   process.env.TRANSPORT_REGISTRATION_ENABLED === 'true';
@@ -18,21 +40,41 @@ export async function getTransportUser() {
   return { session, user };
 }
 
-export async function hasTransportAdminAccess(userId: string) {
-  const [grant, user] = await Promise.all([
-    prisma.transportAdminGrant.findFirst({
-      where: { userId, revokedAt: null },
-      select: { id: true },
-    }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { roleAssignments: { select: { role: true } } },
-    }),
-  ]);
-  const session = await getServerSession(authOptions);
-  return Boolean(
-    grant ||
-    hasAdminCapability(session) ||
-    user?.roleAssignments.some((item) => item.role === 'SUPER_ADMIN')
+export async function getTransportPermissions(
+  userId: string,
+  session: Session | null
+): Promise<TransportPermissions> {
+  if (hasAdminCapability(session) && isActiveAdmin(session))
+    return FULL_TRANSPORT_PERMISSIONS;
+  if (session?.user?.id !== userId) return NO_TRANSPORT_PERMISSIONS;
+  const grant = await prisma.transportAdminGrant.findFirst({
+    where: { userId, revokedAt: null },
+    select: {
+      canManageSchedule: true,
+      canManageDestinations: true,
+      canManageAttendance: true,
+      canManagePayments: true,
+    },
+  });
+  return grant
+    ? {
+        manageSchedule: grant.canManageSchedule,
+        manageDestinations: grant.canManageDestinations,
+        manageAttendance: grant.canManageAttendance,
+        managePayments: grant.canManagePayments,
+      }
+    : NO_TRANSPORT_PERMISSIONS;
+}
+
+export function canAccessTransportPanel(permissions: TransportPermissions) {
+  return Object.values(permissions).some(Boolean);
+}
+
+export async function hasTransportPanelAccess(
+  userId: string,
+  session: Session | null
+) {
+  return canAccessTransportPanel(
+    await getTransportPermissions(userId, session)
   );
 }
