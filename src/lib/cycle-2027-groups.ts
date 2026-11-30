@@ -97,7 +97,7 @@ export function suggestCycle2027Group(
 }
 
 export function resolveCycle2027Group(input: {
-  birthDate: string | null | undefined;
+  birthDate: string | Date | null | undefined;
   selectedGroup?: string | null;
   confirmation?: boolean;
   currentGroup?: string | null;
@@ -109,7 +109,10 @@ export function resolveCycle2027Group(input: {
     input.currentBirthDate instanceof Date
       ? input.currentBirthDate.toISOString().slice(0, 10)
       : (input.currentBirthDate?.slice(0, 10) ?? null);
-  const nextDate = input.birthDate?.slice(0, 10) ?? null;
+  const nextDate =
+    input.birthDate instanceof Date
+      ? input.birthDate.toISOString().slice(0, 10)
+      : (input.birthDate?.slice(0, 10) ?? null);
   const birthDateChanged =
     input.currentBirthDate !== undefined && currentDate !== nextDate;
   const selected = input.selectedGroup || null;

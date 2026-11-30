@@ -6,7 +6,11 @@ import { signIn, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { priceSelectedDays } from '@/lib/transport/pricing';
-import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
+import Cycle2027GroupField from '@/components/cycle-2027-group-field';
+import {
+  getCycle2027GroupLabel,
+  suggestCycle2027Group,
+} from '@/lib/cycle-2027-groups';
 
 type Child = {
   id: string;
@@ -14,10 +18,13 @@ type Child = {
   lastName: string | null;
   transportGroup: string | null;
   cycle2027Group?: string | null;
+  cycle2027GroupManual?: boolean;
+  birthDate?: string | null;
 };
 type ServiceDay = {
   id: string;
   weekId: string;
+  weekName: string;
   date: string;
   dailyPrice: number | null;
   fourDayPrice: number;
@@ -45,9 +52,14 @@ export default function TransportBooking() {
   const [newChild, setNewChild] = useState({
     name: '',
     lastName: '',
+    birthDate: '',
     group: '',
+    groupConfirmed: false,
   });
   const [groups, setGroups] = useState<Record<string, string>>({});
+  const [groupConfirmations, setGroupConfirmations] = useState<
+    Record<string, boolean>
+  >({});
 
   const refresh = async () => {
     const [familyRes, scheduleRes] = await Promise.all([
@@ -78,6 +90,7 @@ export default function TransportBooking() {
             );
             return {
               ...day,
+              weekName: week.name,
               date: day.date.slice(0, 10),
               dailyPrice: day.dailyPrice ?? week.dailyPrice,
               fourDayPrice: week.fourDayPrice,
@@ -147,10 +160,21 @@ export default function TransportBooking() {
       return;
     }
     if (!response.ok) {
-      setMessage('No pudimos guardar al chico.');
+      const data = await response.json().catch(() => ({}));
+      setMessage(
+        data.error === 'group_confirmation_required'
+          ? 'Confirmá el grupo elegido antes de guardar los datos.'
+          : 'No pudimos guardar al chico.'
+      );
       return;
     }
-    setNewChild({ name: '', lastName: '', group: '' });
+    setNewChild({
+      name: '',
+      lastName: '',
+      birthDate: '',
+      group: '',
+      groupConfirmed: false,
+    });
     await refresh();
   };
 
@@ -163,13 +187,30 @@ export default function TransportBooking() {
           groups[child.id] ??
           child.cycle2027Group ??
           child.transportGroup ??
+          suggestCycle2027Group(child.birthDate) ??
           '',
+        confirmation: groupConfirmations[child.id] ?? false,
       }),
     });
     if (!response.ok) {
-      setMessage('No pudimos guardar el grupo.');
+      const data = await response.json().catch(() => ({}));
+      setMessage(
+        data.error === 'group_confirmation_required'
+          ? 'Confirmá el grupo elegido para guardar la excepción.'
+          : 'No pudimos guardar el grupo.'
+      );
       return;
     }
+    setGroups((current) => {
+      const next = { ...current };
+      delete next[child.id];
+      return next;
+    });
+    setGroupConfirmations((current) => {
+      const next = { ...current };
+      delete next[child.id];
+      return next;
+    });
     setMessage('Grupo actualizado.');
     await refresh();
   };
@@ -197,6 +238,29 @@ export default function TransportBooking() {
       }
       return { ...current, [key]: new Set(['OUTBOUND', 'RETURN']) };
     });
+  };
+
+  const toggleWholeWeek = (childId: string, weekId: string) => {
+    const weekDays = days.filter((day) => day.weekId === weekId);
+    if (weekDays.length !== 4 || weekDays.some((day) => !day.reservationOpen)) {
+      setMessage(
+        'La semana completa solo se puede reservar si los cuatro días siguen abiertos.'
+      );
+      return;
+    }
+    const isSelected = weekDays.every(
+      (day) => selected[`${childId}:${day.id}`]?.size === 2
+    );
+    setSelected((current) => {
+      const next = { ...current };
+      for (const day of weekDays) {
+        const key = `${childId}:${day.id}`;
+        if (isSelected) delete next[key];
+        else next[key] = new Set(['OUTBOUND', 'RETURN']);
+      }
+      return next;
+    });
+    setMessage('');
   };
 
   const save = async () => {
@@ -272,6 +336,14 @@ export default function TransportBooking() {
       ).reduce((sum, item) => sum + item.price, 0)
     );
   }, 0);
+
+  const serviceWeeks = Array.from(new Set(days.map((day) => day.weekId))).map(
+    (weekId) => ({
+      id: weekId,
+      name: days.find((day) => day.weekId === weekId)?.weekName ?? 'Semana',
+      days: days.filter((day) => day.weekId === weekId),
+    })
+  );
 
   if (status === 'loading')
     return <p className="mx-auto max-w-3xl px-4 py-12">Cargando…</p>;
@@ -404,39 +476,39 @@ export default function TransportBooking() {
             {children.map((child) => (
               <li
                 key={child.id}
-                className="flex flex-wrap items-center gap-2 text-sm"
+                className="grid gap-2 rounded border p-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,2fr)_auto] sm:items-center"
               >
                 <span>
                   {child.name} {child.lastName}
                 </span>
-                <select
-                  className="rounded border p-1"
-                  aria-label={`Grupo de ${child.name}`}
-                  disabled={Boolean(child.cycle2027Group)}
+                <Cycle2027GroupField
+                  birthDate={child.birthDate?.slice(0, 10) ?? ''}
                   value={
                     groups[child.id] ??
                     child.cycle2027Group ??
                     child.transportGroup ??
-                    ''
+                    suggestCycle2027Group(child.birthDate)
                   }
-                  onChange={(event) =>
-                    setGroups({ ...groups, [child.id]: event.target.value })
-                  }
-                >
-                  <option value="">Elegí el grupo</option>
-                  {CYCLE_2027_GROUPS.map((group) => (
-                    <option key={group.name} value={group.name}>
-                      {group.label}
-                    </option>
-                  ))}
-                </select>
+                  manual={child.cycle2027GroupManual ?? false}
+                  onChange={(group, _manual, confirmed) => {
+                    setGroups((current) => ({
+                      ...current,
+                      [child.id]: group ?? '',
+                    }));
+                    setGroupConfirmations((current) => ({
+                      ...current,
+                      [child.id]: confirmed,
+                    }));
+                  }}
+                />
                 <Button
                   variant="outline"
                   disabled={
                     !(
                       groups[child.id] ??
                       child.cycle2027Group ??
-                      child.transportGroup
+                      child.transportGroup ??
+                      suggestCycle2027Group(child.birthDate)
                     )
                   }
                   onClick={() => saveChildGroup(child)}
@@ -451,7 +523,7 @@ export default function TransportBooking() {
             Todavía no hay chicos cargados en esta cuenta.
           </p>
         )}
-        <form onSubmit={addChild} className="mt-4 grid gap-2 sm:grid-cols-4">
+        <form onSubmit={addChild} className="mt-4 grid gap-2 sm:grid-cols-2">
           <input
             className="rounded border p-2"
             placeholder="Nombre"
@@ -468,22 +540,46 @@ export default function TransportBooking() {
             }
             required
           />
-          <select
-            className="rounded border p-2"
-            value={newChild.group}
-            onChange={(e) =>
-              setNewChild({ ...newChild, group: e.target.value })
-            }
-            required
+          <label className="grid gap-1 text-sm sm:col-span-2">
+            Fecha de nacimiento
+            <input
+              className="rounded border p-2"
+              type="date"
+              value={newChild.birthDate}
+              onChange={(event) =>
+                setNewChild({
+                  ...newChild,
+                  birthDate: event.target.value,
+                  group: '',
+                  groupConfirmed: false,
+                })
+              }
+              required
+            />
+            <span className="text-xs text-muted-foreground">
+              Se usa para sugerir el grupo del ciclo 2027.
+            </span>
+          </label>
+          <div className="sm:col-span-2">
+            <Cycle2027GroupField
+              birthDate={newChild.birthDate}
+              value={newChild.group || null}
+              manual={newChild.groupConfirmed}
+              onChange={(group, _manual, confirmed) =>
+                setNewChild((current) => ({
+                  ...current,
+                  group: group ?? '',
+                  groupConfirmed: confirmed,
+                }))
+              }
+            />
+          </div>
+          <Button
+            className="sm:col-span-2 sm:justify-self-start"
+            disabled={!newChild.birthDate || !newChild.group}
           >
-            <option value="">Elegí el grupo</option>
-            {CYCLE_2027_GROUPS.map((group) => (
-              <option key={group.name} value={group.name}>
-                {group.label}
-              </option>
-            ))}
-          </select>
-          <Button disabled={!newChild.group}>Agregar chico</Button>
+            Agregar hijo una vez
+          </Button>
         </form>
       </section>
       <section className="mt-8">
@@ -493,62 +589,93 @@ export default function TransportBooking() {
             Agregá o cargá un chico en tu cuenta para continuar.
           </p>
         )}
-        <div className="mt-4 space-y-3">
-          {days.map((day) => (
-            <article key={day.id} className="rounded-xl border p-4">
-              <div className="font-medium">
-                {new Date(`${day.date}T12:00:00`).toLocaleDateString('es-AR', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}{' '}
-                · ${Number(day.dailyPrice ?? 8000).toLocaleString('es-AR')} por
-                día · salida {day.departureHour}:00
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {day.reservationOpen
-                  ? `Reservas hasta ${new Intl.DateTimeFormat('es-AR', {
-                      timeZone: 'America/Argentina/Buenos_Aires',
-                      weekday: 'long',
-                      day: 'numeric',
-                      month: 'long',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }).format(
-                      new Date(day.reservationDeadline)
-                    )} (12 horas antes).`
-                  : 'El plazo para reservar este día ya cerró.'}
-              </p>
-              {day.destinations.map((destination) => (
-                <p
-                  key={destination.groupName}
-                  className="text-xs text-muted-foreground"
-                >
-                  {destination.groupName}: {destination.destination}
-                </p>
-              ))}
-              {children.map((child) => (
-                <div
-                  key={child.id}
-                  className="mt-3 flex flex-wrap items-center gap-4 text-sm"
-                >
-                  <span className="min-w-36">
-                    {child.name} {child.lastName}
-                  </span>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      disabled={!day.reservationOpen}
-                      checked={
-                        (selected[`${child.id}:${day.id}`]?.size ?? 0) === 2
+        <div className="mt-4 space-y-5">
+          {serviceWeeks.map((week) => (
+            <section key={week.id} className="rounded-xl border p-4">
+              <h3 className="text-lg font-semibold">{week.name}</h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {children.map((child) => {
+                  const isWholeWeekSelected = week.days.every(
+                    (day) => selected[`${child.id}:${day.id}`]?.size === 2
+                  );
+                  return (
+                    <Button
+                      key={child.id}
+                      variant="outline"
+                      className="text-sm"
+                      disabled={
+                        week.days.length !== 4 ||
+                        week.days.some((day) => !day.reservationOpen)
                       }
-                      onChange={() => toggleRoundTrip(child.id, day.id)}
-                    />
-                    Ida y vuelta
-                  </label>
-                </div>
+                      onClick={() => toggleWholeWeek(child.id, week.id)}
+                    >
+                      {isWholeWeekSelected ? 'Quitar' : 'Reservar'} toda la
+                      semana · {child.name}
+                    </Button>
+                  );
+                })}
+              </div>
+              {week.days.map((day) => (
+                <article key={day.id} className="rounded-xl border p-4">
+                  <div className="font-medium">
+                    {new Date(`${day.date}T12:00:00`).toLocaleDateString(
+                      'es-AR',
+                      {
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'long',
+                      }
+                    )}{' '}
+                    · ${Number(day.dailyPrice ?? 8000).toLocaleString('es-AR')}{' '}
+                    por día · salida {day.departureHour}:00
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {day.reservationOpen
+                      ? `Reservas hasta ${new Intl.DateTimeFormat('es-AR', {
+                          timeZone: 'America/Argentina/Buenos_Aires',
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(
+                          new Date(day.reservationDeadline)
+                        )} (12 horas antes).`
+                      : 'El plazo para reservar este día ya cerró.'}
+                  </p>
+                  {day.destinations.map((destination) => (
+                    <p
+                      key={destination.groupName}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {getCycle2027GroupLabel(destination.groupName)}:{' '}
+                      {destination.destination}
+                    </p>
+                  ))}
+                  {children.map((child) => (
+                    <div
+                      key={child.id}
+                      className="mt-3 flex flex-wrap items-center gap-4 text-sm"
+                    >
+                      <span className="min-w-36">
+                        {child.name} {child.lastName}
+                      </span>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!day.reservationOpen}
+                          checked={
+                            (selected[`${child.id}:${day.id}`]?.size ?? 0) === 2
+                          }
+                          onChange={() => toggleRoundTrip(child.id, day.id)}
+                        />
+                        Ida y vuelta
+                      </label>
+                    </div>
+                  ))}
+                </article>
               ))}
-            </article>
+            </section>
           ))}
         </div>
         {!!children.length && !!days.length && (
@@ -560,9 +687,9 @@ export default function TransportBooking() {
             </p>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
               La semana completa de lunes a jueves cuesta $25.000 por chico; si
-              elegís menos días, se cobra $8.000 por cada día seleccionado. Para
-              usar la tarifa semanal, seleccioná los cuatro días y confirmalos
-              juntos. El pago se hace en el lugar.
+              elegís menos días, se cobra $8.000 por día. Podés marcar toda la
+              semana de una vez o elegir días individuales. El pago se hace en
+              el lugar.
             </p>
             <Button
               disabled={

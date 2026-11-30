@@ -177,6 +177,13 @@ Database integrity notes:
   route isolation pass in staging. Transport-only accounts can use only
   transport and authentication routes, and transport APIs scope children and
   trips to the signed-in account.
+  Families enter each child's name, surname, and birth date once. The 2027
+  cycle group is suggested from the date; a different choice requires an extra
+  confirmation and is recorded as a manual assignment. Families can select all
+  four service days for a child at once or select daily round trips.
+  `/transporte/mis-reservas` shows teacher attendance as present or awaiting
+  confirmation and each leg's payment as paid, partially paid, or pending,
+  based on staff-recorded attendance and payment parts.
 - `/transporte/admin` lets active ADMINs configure schedules, service days,
   prices, and group/day destinations. Trafics are calculated automatically from
   daily reservations using 15 or 19 seats per vehicle. `/admin/transport-admins` lets

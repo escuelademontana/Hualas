@@ -37,7 +37,13 @@ export async function GET() {
     where: { userId: context.user.id, status: 'ACTIVE' },
     include: {
       child: {
-        select: { id: true, name: true, lastName: true, transportGroup: true },
+        select: {
+          id: true,
+          name: true,
+          lastName: true,
+          transportGroup: true,
+          cycle2027Group: true,
+        },
       },
       legs: {
         include: {

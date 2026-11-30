@@ -79,7 +79,21 @@ export default function MyTransportReservationsPage() {
                   ).toLocaleDateString('es-AR')}{' '}
                   · {leg.direction === 'OUTBOUND' ? 'Ida' : 'Vuelta'} · $
                   {leg.price.toLocaleString('es-AR')}
-                  {leg.boardedAt ? ' · Asistencia registrada' : ''}
+                  {' · '}
+                  {leg.boardedAt
+                    ? 'Presente'
+                    : 'Asistencia pendiente de confirmar'}
+                  {' · '}
+                  {(() => {
+                    const paid = (leg.paymentParts ?? []).reduce(
+                      (sum: number, part: any) => sum + Number(part.amount),
+                      0
+                    );
+                    if (paid >= leg.price) return 'Pagado';
+                    if (paid > 0)
+                      return `Pago parcial: $${paid.toLocaleString('es-AR')} · pendiente $${(leg.price - paid).toLocaleString('es-AR')}`;
+                    return 'Pendiente de pago';
+                  })()}
                   {leg.direction === 'OUTBOUND' && (
                     <button
                       className="text-xs underline"

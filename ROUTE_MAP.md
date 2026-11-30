@@ -31,9 +31,13 @@ route, update this file in the same change.
 - `/transporte` -> `src/app/transporte/page.tsx`
   - Optional summer transport registration and booking. Family registration is
     closed unless `TRANSPORT_REGISTRATION_ENABLED=true` after security checks.
+    Families enter each child's name, surname, and birth date once; the 2027
+    group is suggested by date and changing it requires a confirmation dialog.
+    They can reserve an entire four-day week or select individual days.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
-  - Own reservations; families can remove a future unpaid round trip until
-    the 12-hour departure cutoff.
+  - Own reservations, teacher attendance, and per-leg paid/partial/pending
+    payment status; families can remove a future unpaid round trip until the
+    12-hour departure cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
   - Active ADMINs manage weeks, prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
@@ -434,6 +438,9 @@ Native iPhone and Android clients use bearer-token auth through these
   it defines Buenos Aires 9:00 departure, the 12-hour cutoff, and Monday to
   Thursday week validation. Transport child and destination forms reuse
   `CYCLE_2027_GROUPS` from `src/lib/cycle-2027-groups.ts`.
+- Family child creation and group assignment APIs: `/api/transporte/children`
+  and `/api/transporte/children/[childId]`; reads and changes are scoped to
+  children accessible to the signed-in family account.
 - Transport staff permissions are stored on `TransportAdminGrant` and resolved
   in `src/lib/transport/access.ts`. Migration
   `prisma/migrations/20261129150000_transport_scoped_staff_permissions/`
