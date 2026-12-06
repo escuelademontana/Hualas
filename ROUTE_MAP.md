@@ -233,8 +233,10 @@ Methods below come from the current `route.ts` exports.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
   - Lists own trips and transactionally adds individual outbound and/or return
     legs, with family ownership, group, deadline, and capacity checks. One-way
-    legs cost half of the daily fare. Fleet sizing scales automatically by
-    booking count using 15- or 19-seat vans.
+    legs cost half of the daily fare. Family ownership is resolved before the
+    transaction to avoid exhausting production's single-connection pool.
+    Fleet sizing scales automatically by booking count using 15- or 19-seat
+    vans.
 - `DELETE` `/api/transporte/reservations/[legId]` -> `src/app/api/transporte/reservations/[legId]/route.ts`
   - Removes an owned future one-way leg or both legs of a round trip only when
     neither has payment recorded and the 12-hour deadline is open.

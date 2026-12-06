@@ -2,6 +2,7 @@
 
 import { getServerSession } from 'next-auth';
 import { POST } from '../route';
+import { getAccessibleChildrenWhere } from '@/lib/family-access';
 import { basePrisma } from '@/lib/prisma';
 
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
@@ -150,6 +151,11 @@ describe('POST /api/transporte/reservations', () => {
       expect.any(Function),
       expect.objectContaining({ maxWait: 10_000, timeout: 30_000 })
     );
+    expect(
+      (getAccessibleChildrenWhere as jest.Mock).mock.invocationCallOrder[0]
+    ).toBeLessThan(
+      (basePrisma.$transaction as jest.Mock).mock.invocationCallOrder[0]
+    );
   });
 
   it('rejects malformed or duplicate child/day/trip selections', async () => {
@@ -260,5 +266,35 @@ describe('POST /api/transporte/reservations', () => {
     expect(await response.json()).toEqual({
       error: 'reservation_temporarily_unavailable',
     });
+  });
+
+  it('returns a temporary-unavailable response when the pool times out', async () => {
+    (getAccessibleChildrenWhere as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('Timed out fetching a new connection'), {
+        code: 'P2024',
+      })
+    );
+
+    const response = await POST(
+      new Request('http://localhost/api/transporte/reservations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          legs: [
+            {
+              childId: 'child-a',
+              serviceDayId: 'day-1',
+              direction: 'OUTBOUND',
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'reservation_temporarily_unavailable',
+    });
+    expect(basePrisma.$transaction).not.toHaveBeenCalled();
   });
 });

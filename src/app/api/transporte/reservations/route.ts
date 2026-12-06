@@ -84,13 +84,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'duplicate_leg' }, { status: 400 });
 
   try {
+    // Resolve family ownership before opening the transaction. Production uses
+    // a single pooled connection, and this helper performs its own Prisma read.
+    const authorizedChildren = await getAccessibleChildrenWhere(
+      context.user.id
+    );
     const result = await basePrisma.$transaction(
       async (tx) => {
         const childIds = Array.from(
           new Set(parsed.data.legs.map((leg) => leg.childId))
-        );
-        const authorizedChildren = await getAccessibleChildrenWhere(
-          context.user.id
         );
         const children = await tx.child.findMany({
           where: { AND: [authorizedChildren, { id: { in: childIds } }] },
@@ -238,8 +240,11 @@ export async function POST(request: Request) {
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
     const code = (error as { code?: string })?.code;
-    const transactionExpired =
-      code === 'P2028' || reason.includes('Transaction already closed');
+    const databaseUnavailable =
+      code === 'P2024' ||
+      code === 'P2028' ||
+      reason.includes('Transaction already closed') ||
+      reason.includes('Timed out fetching a new connection');
     const status =
       reason === 'capacity_full' ||
       reason === 'leg_exists' ||
@@ -247,7 +252,7 @@ export async function POST(request: Request) {
       reason === 'child_group_required' ||
       code === 'P2034'
         ? 409
-        : transactionExpired
+        : databaseUnavailable
           ? 503
           : reason === 'child_forbidden'
             ? 403
@@ -257,7 +262,7 @@ export async function POST(request: Request) {
         error:
           code === 'P2034'
             ? 'capacity_conflict'
-            : transactionExpired
+            : databaseUnavailable
               ? 'reservation_temporarily_unavailable'
               : reason || 'reservation_failed',
       },
