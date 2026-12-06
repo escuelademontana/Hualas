@@ -33,11 +33,13 @@ route, update this file in the same change.
     closed unless `TRANSPORT_REGISTRATION_ENABLED=true` after security checks.
     Families enter each child's name, surname, and birth date once; the 2027
     group is suggested by date and changing it requires a confirmation dialog.
-    They can reserve an entire four-day week or select individual days.
+    They can reserve an entire four-day week or select ida y vuelta, solo ida,
+    or solo vuelta per child/day. The booking screen shows only destinations
+    for their children's assigned groups; one-way trips cost half of the fare.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
   - Own reservations, teacher attendance, and per-leg paid/partial/pending
-    payment status; families can remove a future unpaid round trip until the
-    12-hour departure cutoff.
+    payment status; families can remove a future unpaid leg or round trip
+    until the 12-hour departure cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
   - Active ADMINs manage weeks, prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
@@ -227,12 +229,13 @@ Methods below come from the current `route.ts` exports.
   - Publishes Monday–Thursday service days with 9:00 departure and the
     12-hour booking deadline.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
-  - Lists own trips and transactionally adds only paired ida/vuelta legs, with
-    family ownership, group and deadline checks. Fleet sizing scales
-    automatically by booking count using 15- or 19-seat vans.
+  - Lists own trips and transactionally adds individual outbound and/or return
+    legs, with family ownership, group, deadline, and capacity checks. One-way
+    legs cost half of the daily fare. Fleet sizing scales automatically by
+    booking count using 15- or 19-seat vans.
 - `DELETE` `/api/transporte/reservations/[legId]` -> `src/app/api/transporte/reservations/[legId]/route.ts`
-  - Removes both legs of an owned future round trip only when neither leg has
-    payment recorded and the 12-hour deadline is open.
+  - Removes an owned future one-way leg or both legs of a round trip only when
+    neither has payment recorded and the 12-hour deadline is open.
 - `GET, POST` `/api/transporte/admin` -> `src/app/api/transporte/admin/route.ts`
   - ADMINs configure schedules and destinations. Explicit staff scopes gate
     schedule, destination, attendance, and payment mutations separately; GET

@@ -46,16 +46,17 @@ export async function DELETE(
             paymentParts: { select: { paymentId: true } },
           },
         });
-        if (
-          pair.length !== 2 ||
-          !pair.some((item) => item.direction === 'OUTBOUND') ||
-          !pair.some((item) => item.direction === 'RETURN')
-        )
-          throw new Error('round_trip_incomplete');
+        const isRoundTrip =
+          pair.length === 2 &&
+          pair.some((item) => item.direction === 'OUTBOUND') &&
+          pair.some((item) => item.direction === 'RETURN');
+        if (pair.length !== 1 && !isRoundTrip) throw new Error('invalid_trip');
         if (pair.some((item) => item.paymentParts.length))
           throw new Error('paid_trip_requires_staff');
         return tx.transportReservationLeg.deleteMany({
-          where: { id: { in: pair.map((item) => item.id) } },
+          where: {
+            id: { in: (isRoundTrip ? pair : [leg]).map((item) => item.id) },
+          },
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }

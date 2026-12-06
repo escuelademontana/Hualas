@@ -166,7 +166,46 @@ describe('POST /api/transporte/reservations', () => {
     expect(basePrisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('requires ida and vuelta together for each child and day', async () => {
+  it('allows booking a single direction for a child and day', async () => {
+    const tx = {
+      child: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'child-a',
+            transportGroup: 'Sala de 3 — Monitos del monte',
+            cycle2027Group: null,
+          },
+        ]),
+      },
+      transportServiceDay: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'day-1',
+            weekId: 'week-1',
+            date: new Date('2026-12-07T00:00:00.000Z'),
+            dailyPrice: null,
+            capacity: null,
+            week: { dailyPrice: 8000, fourDayPrice: 25000, capacity: 15 },
+          },
+        ]),
+      },
+      transportReservationLeg: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn().mockResolvedValue({ id: 'leg-one-way' }),
+      },
+      transportReservation: {
+        upsert: jest.fn().mockResolvedValue({ id: 'reservation-1' }),
+      },
+      dbAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    (basePrisma.$transaction as jest.Mock).mockImplementation((callback) =>
+      callback(tx)
+    );
+    (getServerSession as jest.Mock).mockResolvedValue({
+      user: { id: 'family-a' },
+    });
+
     const response = await POST(
       new Request('http://localhost/api/transporte/reservations', {
         method: 'POST',
@@ -182,7 +221,13 @@ describe('POST /api/transporte/reservations', () => {
         }),
       })
     );
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'round_trip_required' });
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ added: 1 });
+    expect(tx.transportReservationLeg.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ direction: 'OUTBOUND', price: 4000 }),
+      })
+    );
   });
 });

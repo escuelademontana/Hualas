@@ -19,13 +19,15 @@ export default function MyTransportReservationsPage() {
       })
       .catch(() => setError('No pudimos cargar las reservas.'));
   }, [status]);
-  const cancelLeg = async (legId: string) => {
+  const cancelLeg = async (legId: string, roundTrip: boolean) => {
     const response = await fetch(`/api/transporte/reservations/${legId}`, {
       method: 'DELETE',
     });
     setNotice(
       response.ok
-        ? 'Se quitaron la ida y la vuelta de ese día.'
+        ? roundTrip
+          ? 'Se quitaron la ida y la vuelta de ese día.'
+          : 'Se quitó ese tramo.'
         : 'Ese viaje ya no se puede corregir desde la cuenta. Contactá al equipo de transporte.'
     );
     if (response.ok) {
@@ -94,20 +96,28 @@ export default function MyTransportReservationsPage() {
                       return `Pago parcial: $${paid.toLocaleString('es-AR')} · pendiente $${(leg.price - paid).toLocaleString('es-AR')}`;
                     return 'Pendiente de pago';
                   })()}
-                  {leg.direction === 'OUTBOUND' && (
-                    <button
-                      className="text-xs underline"
-                      onClick={() => cancelLeg(leg.id)}
-                    >
-                      Quitar ida y vuelta futura sin pago
-                    </button>
-                  )}
+                  {(() => {
+                    const sameDayLegs = reservation.legs.filter(
+                      (item: any) => item.serviceDayId === leg.serviceDayId
+                    );
+                    const roundTrip = sameDayLegs.length === 2;
+                    if (roundTrip && leg.direction !== 'OUTBOUND') return null;
+                    return (
+                      <button
+                        className="text-xs underline"
+                        onClick={() => cancelLeg(leg.id, roundTrip)}
+                      >
+                        {roundTrip ? 'Quitar ida y vuelta' : 'Quitar tramo'}
+                      </button>
+                    );
+                  })()}
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-xs text-muted-foreground">
-              La tarifa diaria cubre ida y vuelta. Para corregir una reserva con
-              pago registrado, contactá al equipo de transporte.
+              La tarifa diaria cubre ida y vuelta; cada tramo individual cuesta
+              la mitad. Para corregir una reserva con pago registrado, contactá
+              al equipo de transporte.
             </p>
           </article>
         ))}

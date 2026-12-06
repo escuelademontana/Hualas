@@ -83,23 +83,6 @@ export async function POST(request: Request) {
   if (unique.size !== parsed.data.legs.length)
     return NextResponse.json({ error: 'duplicate_leg' }, { status: 400 });
 
-  const legsByChildDay = new Map<string, Set<string>>();
-  for (const leg of parsed.data.legs) {
-    const key = `${leg.childId}:${leg.serviceDayId}`;
-    const directions = legsByChildDay.get(key) ?? new Set<string>();
-    directions.add(leg.direction);
-    legsByChildDay.set(key, directions);
-  }
-  if (
-    Array.from(legsByChildDay.values()).some(
-      (directions) =>
-        directions.size !== 2 ||
-        !directions.has('OUTBOUND') ||
-        !directions.has('RETURN')
-    )
-  )
-    return NextResponse.json({ error: 'round_trip_required' }, { status: 400 });
-
   try {
     const result = await basePrisma.$transaction(
       async (tx) => {

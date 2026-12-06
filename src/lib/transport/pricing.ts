@@ -43,8 +43,9 @@ export function priceSelectedDays(
   return selected.flatMap((day) => {
     const count = directionsByDay.get(day.id) ?? 0;
     const total = prices.get(day.id) ?? day.dailyPrice;
-    const base = Math.floor(total / count);
-    let remainder = total - base * count;
+    const tripTotal = count === 1 ? Math.floor(total / 2) : total;
+    const base = Math.floor(tripTotal / count);
+    let remainder = tripTotal - base * count;
     return Array.from({ length: count }, () => {
       const amount = base + (remainder > 0 ? 1 : 0);
       remainder -= remainder > 0 ? 1 : 0;

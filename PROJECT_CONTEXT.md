@@ -180,7 +180,10 @@ Database integrity notes:
   Families enter each child's name, surname, and birth date once. The 2027
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Families can select all
-  four service days for a child at once or select daily round trips.
+  four service days for a child at once or select a round trip, outbound-only,
+  or return-only for each day. A single direction costs half of the daily or
+  weekly per-day fare. The booking screen shows only the destination for each
+  child's assigned group.
   `/transporte/mis-reservas` shows teacher attendance as present or awaiting
   confirmation and each leg's payment as paid, partially paid, or pending,
   based on staff-recorded attendance and payment parts.
@@ -200,8 +203,9 @@ Database integrity notes:
   cycle group.
   Service runs Monday through Thursday at 9:00 Argentina time. A day costs
   $8,000 per child for the round trip; reserving all four days of a week costs
-  $25,000. Families can reserve or cancel an unpaid round trip until 12 hours
-  before departure. General admins assign or revoke transport admin access at
+  $25,000. A one-way trip costs half. Families can reserve or cancel an unpaid
+  leg or round trip until 12 hours before departure. General admins assign or
+  revoke transport admin access at
   `/admin/transport-admins`; each permission grant, edit, and revocation is
   logged in `DbAuditLog`. `TransportAdminGrant` stores its four separate
   capability flags; historical grants keep their prior full access during the

@@ -228,15 +228,17 @@ export default function TransportBooking() {
     );
   };
 
-  const toggleRoundTrip = (childId: string, dayId: string) => {
+  const setTripDirections = (
+    childId: string,
+    dayId: string,
+    directions: string[]
+  ) => {
     const key = `${childId}:${dayId}`;
     setSelected((current) => {
-      if (current[key]?.size) {
-        const next = { ...current };
-        delete next[key];
-        return next;
-      }
-      return { ...current, [key]: new Set(['OUTBOUND', 'RETURN']) };
+      const next = { ...current };
+      if (directions.length) next[key] = new Set(directions);
+      else delete next[key];
+      return next;
     });
   };
 
@@ -310,7 +312,13 @@ export default function TransportBooking() {
     }));
   });
   const selectedRoundTrips = Object.values(selected).filter(
-    (directions) => directions.size === 2
+    (directions) => directions.has('OUTBOUND') && directions.has('RETURN')
+  ).length;
+  const selectedOutbounds = Object.values(selected).filter((directions) =>
+    directions.has('OUTBOUND')
+  ).length;
+  const selectedReturns = Object.values(selected).filter((directions) =>
+    directions.has('RETURN')
   ).length;
   const estimatedTotal = children.reduce((total, child) => {
     const chosen = days.filter(
@@ -455,16 +463,20 @@ export default function TransportBooking() {
         <p className="mt-1 text-sm text-muted-foreground">
           {account.name} · {account.email}
         </p>
-        <div className="mt-3 flex max-w-xl gap-2">
+        <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]">
           <input
-            className="flex-1 rounded border p-2"
+            className="w-full min-w-0 rounded border p-2"
             type="tel"
             aria-label="Teléfono de contacto"
             placeholder="Teléfono de contacto"
             value={account.phone}
             onChange={(e) => setAccount({ ...account, phone: e.target.value })}
           />
-          <Button variant="outline" onClick={savePhone}>
+          <Button
+            className="w-full sm:w-auto"
+            variant="outline"
+            onClick={savePhone}
+          >
             Guardar teléfono
           </Button>
         </div>
@@ -643,34 +655,88 @@ export default function TransportBooking() {
                         )} (12 horas antes).`
                       : 'El plazo para reservar este día ya cerró.'}
                   </p>
-                  {day.destinations.map((destination) => (
-                    <p
-                      key={destination.groupName}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {getCycle2027GroupLabel(destination.groupName)}:{' '}
-                      {destination.destination}
-                    </p>
-                  ))}
+                  <div className="mt-2 space-y-0.5">
+                    {Array.from(
+                      new Set(
+                        children
+                          .map(
+                            (child) =>
+                              child.cycle2027Group ??
+                              child.transportGroup ??
+                              suggestCycle2027Group(child.birthDate)
+                          )
+                          .filter((group): group is string => Boolean(group))
+                      )
+                    ).map((group) => {
+                      const destination = day.destinations.find(
+                        (item) => item.groupName === group
+                      );
+                      return (
+                        <p
+                          key={group}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {getCycle2027GroupLabel(group)}:{' '}
+                          {destination?.destination ?? 'Destino pendiente'}
+                        </p>
+                      );
+                    })}
+                  </div>
                   {children.map((child) => (
                     <div
                       key={child.id}
-                      className="mt-3 flex flex-wrap items-center gap-4 text-sm"
+                      className="mt-3 grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                     >
-                      <span className="min-w-36">
-                        {child.name} {child.lastName}
-                      </span>
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          disabled={!day.reservationOpen}
-                          checked={
-                            (selected[`${child.id}:${day.id}`]?.size ?? 0) === 2
-                          }
-                          onChange={() => toggleRoundTrip(child.id, day.id)}
-                        />
-                        Ida y vuelta
-                      </label>
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {child.name} {child.lastName}
+                        </p>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label={`Viaje de ${child.name}`}
+                        className="inline-grid w-full grid-cols-3 overflow-hidden rounded-md border sm:w-auto"
+                      >
+                        {[
+                          {
+                            label: 'Ida y vuelta',
+                            directions: ['OUTBOUND', 'RETURN'],
+                          },
+                          { label: 'Solo ida', directions: ['OUTBOUND'] },
+                          { label: 'Solo vuelta', directions: ['RETURN'] },
+                        ].map((option, index) => {
+                          const current = selected[`${child.id}:${day.id}`];
+                          const active =
+                            current?.size === option.directions.length &&
+                            option.directions.every((direction) =>
+                              current.has(direction)
+                            );
+                          return (
+                            <button
+                              key={option.label}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={!day.reservationOpen}
+                              className={`px-2 py-1.5 text-[11px] leading-tight transition-colors sm:text-xs ${
+                                index > 0 ? 'border-l' : ''
+                              } ${
+                                active
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-background hover:bg-muted'
+                              } disabled:cursor-not-allowed disabled:opacity-50`}
+                              onClick={() =>
+                                setTripDirections(
+                                  child.id,
+                                  day.id,
+                                  active ? [] : option.directions
+                                )
+                              }
+                            >
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   ))}
                 </article>
@@ -682,14 +748,15 @@ export default function TransportBooking() {
           <div className="mt-5 rounded-xl border p-4">
             <h3 className="font-semibold">Revisá tu reserva</h3>
             <p className="mt-1 text-sm">
-              {selectedRoundTrips} reservas de ida y vuelta · total estimado $
-              {estimatedTotal.toLocaleString('es-AR')}
+              {selectedRoundTrips} ida y vuelta ·{' '}
+              {selectedOutbounds - selectedRoundTrips} solo ida ·{' '}
+              {selectedReturns - selectedRoundTrips} solo vuelta · total
+              estimado ${estimatedTotal.toLocaleString('es-AR')}
             </p>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              La semana completa de lunes a jueves cuesta $25.000 por chico; si
-              elegís menos días, se cobra $8.000 por día. Podés marcar toda la
-              semana de una vez o elegir días individuales. El pago se hace en
-              el lugar.
+              La tarifa por día cubre ida y vuelta; solo ida o solo vuelta
+              cuesta la mitad. La semana completa de lunes a jueves cuesta
+              $25.000 por chico. El pago se hace en el lugar.
             </p>
             <Button
               disabled={
