@@ -36,6 +36,8 @@ route, update this file in the same change.
     They can reserve an entire four-day week or select ida y vuelta, solo ida,
     or solo vuelta per child/day. The booking screen shows only destinations
     for their children's assigned groups; one-way trips cost half of the fare.
+    The add-child form opens only when requested and closes after a successful
+    save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
   - Own reservations, teacher attendance, and per-leg paid/partial/pending
     payment status; families can remove a future unpaid leg or round trip

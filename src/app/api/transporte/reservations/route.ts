@@ -228,12 +228,18 @@ export async function POST(request: Request) {
         });
         return { added: createdIds.length };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        maxWait: 10_000,
+        timeout: 30_000,
+      }
     );
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
     const code = (error as { code?: string })?.code;
+    const transactionExpired =
+      code === 'P2028' || reason.includes('Transaction already closed');
     const status =
       reason === 'capacity_full' ||
       reason === 'leg_exists' ||
@@ -241,15 +247,19 @@ export async function POST(request: Request) {
       reason === 'child_group_required' ||
       code === 'P2034'
         ? 409
-        : reason === 'child_forbidden'
-          ? 403
-          : 400;
+        : transactionExpired
+          ? 503
+          : reason === 'child_forbidden'
+            ? 403
+            : 400;
     return NextResponse.json(
       {
         error:
           code === 'P2034'
             ? 'capacity_conflict'
-            : reason || 'reservation_failed',
+            : transactionExpired
+              ? 'reservation_temporarily_unavailable'
+              : reason || 'reservation_failed',
       },
       { status }
     );

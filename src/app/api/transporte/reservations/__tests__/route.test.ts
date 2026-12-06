@@ -146,6 +146,10 @@ describe('POST /api/transporte/reservations', () => {
         },
       })
     );
+    expect(basePrisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ maxWait: 10_000, timeout: 30_000 })
+    );
   });
 
   it('rejects malformed or duplicate child/day/trip selections', async () => {
@@ -229,5 +233,32 @@ describe('POST /api/transporte/reservations', () => {
         data: expect.objectContaining({ direction: 'OUTBOUND', price: 4000 }),
       })
     );
+  });
+
+  it('returns a temporary-unavailable response when the transaction expires', async () => {
+    (basePrisma.$transaction as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('Transaction already closed'), { code: 'P2028' })
+    );
+
+    const response = await POST(
+      new Request('http://localhost/api/transporte/reservations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          legs: [
+            {
+              childId: 'child-a',
+              serviceDayId: 'day-1',
+              direction: 'OUTBOUND',
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'reservation_temporarily_unavailable',
+    });
   });
 });

@@ -183,7 +183,8 @@ Database integrity notes:
   four service days for a child at once or select a round trip, outbound-only,
   or return-only for each day. A single direction costs half of the daily or
   weekly per-day fare. The booking screen shows only the destination for each
-  child's assigned group.
+  child's assigned group. The add-child form stays closed until a family opens
+  it with the “Agregar hija/o” button and closes after a successful save.
   `/transporte/mis-reservas` shows teacher attendance as present or awaiting
   confirmation and each leg's payment as paid, partially paid, or pending,
   based on staff-recorded attendance and payment parts.

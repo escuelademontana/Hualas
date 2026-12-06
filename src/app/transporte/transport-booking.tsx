@@ -43,6 +43,7 @@ export default function TransportBooking() {
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showChildForm, setShowChildForm] = useState(false);
   const [account, setAccount] = useState({
     name: '',
     email: '',
@@ -175,6 +176,8 @@ export default function TransportBooking() {
       group: '',
       groupConfirmed: false,
     });
+    setShowChildForm(false);
+    setMessage('');
     await refresh();
   };
 
@@ -297,7 +300,15 @@ export default function TransportBooking() {
           ? 'Elegí uno de los grupos del ciclo 2027 para cada chico antes de reservar.'
           : data.error === 'capacity_full'
             ? 'Ese tramo ya completó su capacidad.'
-            : 'No se pudo confirmar. Revisá los datos y volvé a intentar.'
+            : data.error === 'leg_exists'
+              ? 'Ese tramo ya está reservado para este chico.'
+              : data.error === 'reservation_closed'
+                ? 'El plazo para reservar ese día ya cerró.'
+                : data.error === 'service_unavailable'
+                  ? 'Ese día ya no tiene un servicio disponible.'
+                  : data.error === 'reservation_temporarily_unavailable'
+                    ? 'El sistema tardó demasiado en guardar. Esperá unos segundos y volvé a confirmar.'
+                    : 'No se pudo confirmar. Revisá los datos y volvé a intentar.'
     );
     if (response.ok) setSelected({});
     setLoading(false);
@@ -535,64 +546,85 @@ export default function TransportBooking() {
             Todavía no hay chicos cargados en esta cuenta.
           </p>
         )}
-        <form onSubmit={addChild} className="mt-4 grid gap-2 sm:grid-cols-2">
-          <input
-            className="rounded border p-2"
-            placeholder="Nombre"
-            value={newChild.name}
-            onChange={(e) => setNewChild({ ...newChild, name: e.target.value })}
-            required
-          />
-          <input
-            className="rounded border p-2"
-            placeholder="Apellido"
-            value={newChild.lastName}
-            onChange={(e) =>
-              setNewChild({ ...newChild, lastName: e.target.value })
-            }
-            required
-          />
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Fecha de nacimiento
+        {showChildForm ? (
+          <form onSubmit={addChild} className="mt-4 grid gap-2 sm:grid-cols-2">
             <input
               className="rounded border p-2"
-              type="date"
-              value={newChild.birthDate}
-              onChange={(event) =>
-                setNewChild({
-                  ...newChild,
-                  birthDate: event.target.value,
-                  group: '',
-                  groupConfirmed: false,
-                })
+              placeholder="Nombre"
+              value={newChild.name}
+              onChange={(e) =>
+                setNewChild({ ...newChild, name: e.target.value })
               }
               required
             />
-            <span className="text-xs text-muted-foreground">
-              Se usa para sugerir el grupo del ciclo 2027.
-            </span>
-          </label>
-          <div className="sm:col-span-2">
-            <Cycle2027GroupField
-              birthDate={newChild.birthDate}
-              value={newChild.group || null}
-              manual={newChild.groupConfirmed}
-              onChange={(group, _manual, confirmed) =>
-                setNewChild((current) => ({
-                  ...current,
-                  group: group ?? '',
-                  groupConfirmed: confirmed,
-                }))
+            <input
+              className="rounded border p-2"
+              placeholder="Apellido"
+              value={newChild.lastName}
+              onChange={(e) =>
+                setNewChild({ ...newChild, lastName: e.target.value })
               }
+              required
             />
-          </div>
+            <label className="grid gap-1 text-sm sm:col-span-2">
+              Fecha de nacimiento
+              <input
+                className="rounded border p-2"
+                type="date"
+                value={newChild.birthDate}
+                onChange={(event) =>
+                  setNewChild({
+                    ...newChild,
+                    birthDate: event.target.value,
+                    group: '',
+                    groupConfirmed: false,
+                  })
+                }
+                required
+              />
+              <span className="text-xs text-muted-foreground">
+                Se usa para sugerir el grupo del ciclo 2027.
+              </span>
+            </label>
+            <div className="sm:col-span-2">
+              <Cycle2027GroupField
+                birthDate={newChild.birthDate}
+                value={newChild.group || null}
+                manual={newChild.groupConfirmed}
+                onChange={(group, _manual, confirmed) =>
+                  setNewChild((current) => ({
+                    ...current,
+                    group: group ?? '',
+                    groupConfirmed: confirmed,
+                  }))
+                }
+              />
+            </div>
+            <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+              <Button disabled={!newChild.birthDate || !newChild.group}>
+                Guardar hija/o
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setShowChildForm(false);
+                  setMessage('');
+                }}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        ) : (
           <Button
-            className="sm:col-span-2 sm:justify-self-start"
-            disabled={!newChild.birthDate || !newChild.group}
+            className="mt-4"
+            variant="outline"
+            onClick={() => setShowChildForm(true)}
           >
-            Agregar hijo una vez
+            Agregar hija/o
           </Button>
-        </form>
+        )}
       </section>
       <section className="mt-8">
         <h2 className="text-xl font-semibold">Elegí los días</h2>
