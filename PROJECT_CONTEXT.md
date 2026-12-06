@@ -199,8 +199,14 @@ Database integrity notes:
   and destination permissions start disabled. A teacher's API response only
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
-  fares, and payment status, without guardian contact data. Transport groups
-  reuse `CYCLE_2027_GROUPS`; families see animal-only group labels while the
+  fares, and payment status, without guardian contact data. In
+  `/transporte/admin`, staff use a passenger-name search with enrolled days in a
+  collapsible list. Staff can record the outstanding payment for one day or
+  for the whole child/week using Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or
+  electronic transfer (`EFT`); legacy cash payments remain readable. Closing
+  a service day snapshots boarded passengers by group, destination, and
+  direction in `DbAuditLog`, where transport staff can retrieve the manifest.
+  Transport reuses `CYCLE_2027_GROUPS`; families see animal-only group labels while the
   existing canonical group values and date ranges remain stable for stored
   assignments. Families select from those groups for
   transport-only children, while linked Hualas children use their assigned

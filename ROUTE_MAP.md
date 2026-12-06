@@ -48,7 +48,11 @@ route, update this file in the same change.
     and payments. Professors with explicit transport grants see only the
     operation controls and data allowed by their attendance/payment scopes.
     Group labels show only the animal name. The panel calculates 15/19-seat
-    van requirements from each day's bookings.
+    van requirements from each day's bookings. Attendance/payment staff can
+    search passengers by name, expand their enrolled service days, record a
+    daily or whole-week payment using MP or EFT, and close a day's trip. Closed
+    manifests are saved in `DbAuditLog`, grouped by transport group, destination,
+    participant, and boarded direction.
 - `/demo-transporte` -> `src/app/demo-transporte/page.tsx`
   - Public visual preview with fictional data; has no database or API writes.
 
@@ -245,8 +249,12 @@ Methods below come from the current `route.ts` exports.
     neither has payment recorded and the 12-hour deadline is open.
 - `GET, POST` `/api/transporte/admin` -> `src/app/api/transporte/admin/route.ts`
   - ADMINs configure schedules and destinations. Explicit staff scopes gate
-    schedule, destination, attendance, and payment mutations separately; GET
-    omits guardian and payment data unless the caller has the matching grant.
+    schedule, destination, attendance, and payment mutations separately. Staff
+    payment actions charge one child's outstanding day or week balance and
+    support Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. `closeTrip` writes a
+    boarded-passenger manifest to `DbAuditLog`; GET returns the latest closure
+    per day to attendance staff. GET omits guardian and payment data unless the
+    caller has the matching grant.
 - `GET, POST, PATCH, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
   - Active ADMINs grant, edit, and revoke four scoped transport capabilities
     for active professors, with audit records.
@@ -462,6 +470,11 @@ Native iPhone and Android clients use bearer-token auth through these
 - Summer transport schema: `prisma/migrations/20261126110000_transport_summer/migration.sql`
 - Summer transport SQL checks: `prisma/security-tests/transport-security.sql`
 - Transport access and pricing helpers: `src/lib/transport/`
+- Transport operations UI: `src/app/transporte/admin/transport-admin-panel.tsx`;
+  staff payments and saved day-close manifests are handled by
+  `src/app/api/transporte/admin/route.ts` and stored in `DbAuditLog`.
+- EFT transport payment method schema change:
+  `prisma/migrations/20261206120000_transport_eft_payment_method/`.
 - Staging SQL assertions for RLS/grants: `prisma/security-tests/data-api-lockdown.sql`
 - Family child access scope: `src/lib/family-access.ts`
 - Auth options: `src/lib/auth.ts`

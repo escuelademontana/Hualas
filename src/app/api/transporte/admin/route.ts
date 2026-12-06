@@ -43,6 +43,17 @@ const paymentSchema = z.object({
   method: z.enum(['CASH', 'MERCADO_PAGO_IN_PERSON']),
   note: z.string().max(500).optional(),
 });
+const childPaymentSchema = z.object({
+  action: z.literal('paymentForChild'),
+  childId: z.string().min(1),
+  weekId: z.string().min(1),
+  serviceDayId: z.string().min(1).optional(),
+  method: z.enum(['MERCADO_PAGO_IN_PERSON', 'EFT']),
+});
+const closeTripSchema = z.object({
+  action: z.literal('closeTrip'),
+  serviceDayId: z.string().min(1),
+});
 
 export async function GET() {
   const context = await getTransportUser();
@@ -176,6 +187,31 @@ export async function GET() {
         },
         orderBy: { startsAt: 'desc' },
       });
+  const serviceDayIds = weeks.flatMap((week: any) =>
+    week.days.map((day: any) => day.id)
+  );
+  const closures =
+    permissions.manageAttendance && serviceDayIds.length
+      ? await prisma.dbAuditLog.findMany({
+          where: {
+            model: 'TransportServiceDay',
+            action: 'close_trip',
+            recordId: { in: serviceDayIds },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { recordId: true, after: true },
+        })
+      : [];
+  const closureByDay = new Map<string, unknown>();
+  for (const closure of closures) {
+    if (closure.recordId && !closureByDay.has(closure.recordId))
+      closureByDay.set(closure.recordId, closure.after);
+  }
+  for (const week of weeks as any[]) {
+    for (const day of week.days) {
+      if (closureByDay.has(day.id)) day.closedTrip = closureByDay.get(day.id);
+    }
+  }
   return NextResponse.json({
     weeks,
     permissions,
@@ -200,7 +236,17 @@ export async function POST(request: Request) {
     destination: permissions.manageDestinations,
     attendance: permissions.manageAttendance,
     payment: permissions.managePayments,
-  }[action as 'saveWeek' | 'destination' | 'attendance' | 'payment'];
+    paymentForChild: permissions.managePayments,
+    closeTrip: permissions.manageAttendance,
+  }[
+    action as
+      | 'saveWeek'
+      | 'destination'
+      | 'attendance'
+      | 'payment'
+      | 'paymentForChild'
+      | 'closeTrip'
+  ];
   if (!actionAllowed)
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const parsed =
@@ -212,7 +258,11 @@ export async function POST(request: Request) {
           ? attendanceSchema.safeParse(body)
           : action === 'payment'
             ? paymentSchema.safeParse(body)
-            : { success: false as const, error: null };
+            : action === 'paymentForChild'
+              ? childPaymentSchema.safeParse(body)
+              : action === 'closeTrip'
+                ? closeTripSchema.safeParse(body)
+                : { success: false as const, error: null };
   if (!parsed.success)
     return NextResponse.json({ error: 'invalid_data' }, { status: 400 });
   const data = parsed.data as any;
@@ -375,6 +425,144 @@ export async function POST(request: Request) {
       data: { boardedAt: data.boarded ? new Date() : null },
     });
     return NextResponse.json({ ok: true });
+  }
+  if (data.action === 'closeTrip') {
+    const day = await prisma.transportServiceDay.findFirst({
+      where: { id: data.serviceDayId, hasService: true },
+      include: {
+        week: { select: { destinations: { where: { serviceDayId: null } } } },
+        destinations: true,
+        trips: {
+          where: {
+            boardedAt: { not: null },
+            reservation: { status: 'ACTIVE' },
+          },
+          include: {
+            reservation: {
+              include: {
+                child: {
+                  select: {
+                    id: true,
+                    name: true,
+                    lastName: true,
+                    transportGroup: true,
+                    cycle2027Group: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!day) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    const destinations = [...day.destinations, ...day.week.destinations];
+    const groups = new Map<string, any>();
+    for (const trip of day.trips) {
+      const child = trip.reservation.child;
+      const groupName =
+        child.cycle2027Group ?? child.transportGroup ?? 'SIN_GRUPO';
+      const destination =
+        destinations.find((item) => item.groupName === groupName)
+          ?.destination ?? 'Destino sin cargar';
+      if (!groups.has(groupName))
+        groups.set(groupName, { groupName, destination, participants: [] });
+      const group = groups.get(groupName);
+      let participant = group.participants.find(
+        (item: any) => item.childId === child.id
+      );
+      if (!participant) {
+        participant = {
+          childId: child.id,
+          name: `${child.name} ${child.lastName}`.trim(),
+          directions: [],
+        };
+        group.participants.push(participant);
+      }
+      participant.directions.push(trip.direction);
+    }
+    const manifest = {
+      serviceDayId: day.id,
+      date: day.date.toISOString(),
+      closedAt: new Date().toISOString(),
+      groups: Array.from(groups.values())
+        .map((group) => ({
+          ...group,
+          participants: group.participants
+            .map((participant: any) => ({
+              ...participant,
+              directions: Array.from(new Set(participant.directions)).sort(),
+            }))
+            .sort((a: any, b: any) => a.name.localeCompare(b.name, 'es')),
+        }))
+        .sort((a, b) => a.groupName.localeCompare(b.groupName, 'es')),
+    };
+    await prisma.dbAuditLog.create({
+      data: {
+        model: 'TransportServiceDay',
+        action: 'close_trip',
+        recordId: day.id,
+        userId: session!.user.id,
+        after: manifest,
+      },
+    });
+    return NextResponse.json({ manifest }, { status: 201 });
+  }
+  if (data.action === 'paymentForChild') {
+    const day = data.serviceDayId
+      ? await prisma.transportServiceDay.findFirst({
+          where: {
+            id: data.serviceDayId,
+            weekId: data.weekId,
+            hasService: true,
+          },
+          select: { id: true },
+        })
+      : null;
+    if (data.serviceDayId && !day)
+      return NextResponse.json({ error: 'invalid_day' }, { status: 400 });
+    const detailedLegs = await prisma.transportReservationLeg.findMany({
+      where: {
+        reservation: { childId: data.childId, status: 'ACTIVE' },
+        serviceDay: {
+          weekId: data.weekId,
+          ...(day ? { id: day.id } : { hasService: true }),
+        },
+      },
+      select: {
+        id: true,
+        price: true,
+        paymentParts: { select: { amount: true } },
+      },
+    });
+    const parts = detailedLegs
+      .map((leg: any) => ({
+        legId: leg.id,
+        amount: Math.max(
+          0,
+          leg.price -
+            leg.paymentParts.reduce(
+              (sum: number, part: any) => sum + part.amount,
+              0
+            )
+        ),
+      }))
+      .filter((part: any) => part.amount > 0);
+    const amount = parts.reduce(
+      (sum: number, part: any) => sum + part.amount,
+      0
+    );
+    if (!amount)
+      return NextResponse.json({ error: 'nothing_to_pay' }, { status: 409 });
+    await prisma.transportPayment.create({
+      data: {
+        amount,
+        method: data.method,
+        recordedById: session!.user.id,
+        parts: { create: parts },
+      },
+    });
+    return NextResponse.json({ ok: true, amount }, { status: 201 });
   }
   const legs = await prisma.transportReservationLeg.findMany({
     where: { id: { in: data.legIds }, reservation: { status: 'ACTIVE' } },

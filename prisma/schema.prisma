@@ -596,6 +596,7 @@ enum TransportDirection {
 enum TransportPaymentMethod {
   CASH
   MERCADO_PAGO_IN_PERSON
+  EFT
 }
 
 model SocialFeePayment {

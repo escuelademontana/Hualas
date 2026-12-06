@@ -22,11 +22,8 @@ export default function TransportAdminPanel() {
   const [weekId, setWeekId] = useState('');
   const [editingWeekId, setEditingWeekId] = useState('');
   const [serviceDayId, setServiceDayId] = useState('');
-  const [payment, setPayment] = useState({
-    legIds: '',
-    amount: '',
-    method: 'CASH',
-  });
+  const [passengerSearch, setPassengerSearch] = useState('');
+  const [savingAction, setSavingAction] = useState('');
 
   const refresh = () =>
     fetch('/api/transporte/admin')
@@ -45,15 +42,21 @@ export default function TransportAdminPanel() {
     void refresh();
   }, []);
   const post = async (body: unknown, method = 'POST') => {
+    setSavingAction((body as { action?: string })?.action ?? 'saving');
     const response = await fetch('/api/transporte/admin', {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    const result = await response.json().catch(() => ({}));
     setMessage(
-      response.ok ? 'Cambios guardados.' : 'No se pudieron guardar los cambios.'
+      response.ok
+        ? 'Cambios guardados.'
+        : 'No se pudo guardar. Revisá los datos y probá otra vez.'
     );
     if (response.ok) await refresh();
+    setSavingAction('');
+    return { ok: response.ok, result };
   };
 
   const saveWeek = () => {
@@ -109,6 +112,73 @@ export default function TransportAdminPanel() {
       groupName,
       destination,
     });
+  };
+
+  const passengersByWeek = new Map<string, any>();
+  for (const week of data.weeks) {
+    for (const day of week.days ?? []) {
+      for (const trip of day.trips ?? []) {
+        const child = trip.reservation.child;
+        const key = `${week.id}:${child.id}`;
+        if (!passengersByWeek.has(key))
+          passengersByWeek.set(key, { week, child, days: new Map() });
+        const passenger = passengersByWeek.get(key);
+        if (!passenger.days.has(day.id))
+          passenger.days.set(day.id, { ...day, trips: [] });
+        passenger.days.get(day.id).trips.push(trip);
+      }
+    }
+  }
+  const normalizedSearch = passengerSearch.trim().toLocaleLowerCase('es');
+  const visiblePassengers = Array.from(passengersByWeek.values())
+    .filter((passenger: any) =>
+      `${passenger.child.name} ${passenger.child.lastName}`
+        .toLocaleLowerCase('es')
+        .includes(normalizedSearch)
+    )
+    .sort((a: any, b: any) =>
+      `${a.child.lastName} ${a.child.name}`.localeCompare(
+        `${b.child.lastName} ${b.child.name}`,
+        'es'
+      )
+    );
+
+  const outstandingFor = (trips: any[]) =>
+    trips.reduce(
+      (total, trip) =>
+        total +
+        Math.max(
+          0,
+          (trip.price ?? 0) -
+            (trip.paymentParts ?? []).reduce(
+              (sum: number, part: any) => sum + part.amount,
+              0
+            )
+        ),
+      0
+    );
+
+  const payForChild = async (
+    childId: string,
+    weekId: string,
+    method: 'MERCADO_PAGO_IN_PERSON' | 'EFT',
+    serviceDayId?: string
+  ) => {
+    await post({
+      action: 'paymentForChild',
+      childId,
+      weekId,
+      method,
+      serviceDayId,
+    });
+  };
+
+  const closeTrip = async (serviceDayId: string) => {
+    const response = await post({ action: 'closeTrip', serviceDayId });
+    if (response.ok)
+      setMessage(
+        'Viaje cerrado. La lista quedó registrada para el equipo docente.'
+      );
   };
 
   return (
@@ -246,202 +316,285 @@ export default function TransportAdminPanel() {
         </section>
       )}
       {(data.permissions?.manageAttendance ||
-        data.permissions?.managePayments) &&
-        data.weeks.map((week: any) => (
-          <section key={week.id} className="mt-8 rounded-xl border p-5">
-            <h2 className="text-xl font-semibold">{week.name}</h2>
-            {data.permissions?.manageSchedule && (
-              <>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  ${week.dailyPrice.toLocaleString('es-AR')} por día · $
-                  {week.fourDayPrice.toLocaleString('es-AR')} por semana (lun. a
-                  jue.)
-                </p>
-                <Button
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => editWeek(week)}
+        data.permissions?.managePayments) && (
+        <section className="mt-8 rounded-xl border p-5">
+          <h2 className="text-xl font-semibold">Asistencia y pagos</h2>
+          <label className="mt-3 block max-w-xl text-sm font-medium">
+            Buscar chica/o
+            <input
+              className="mt-1 w-full rounded border p-2"
+              placeholder="Escribí el nombre o apellido"
+              value={passengerSearch}
+              onChange={(event) => setPassengerSearch(event.target.value)}
+            />
+          </label>
+          <div className="mt-4 space-y-3">
+            {visiblePassengers.map((passenger: any) => {
+              const child = passenger.child;
+              const groupName = child.cycle2027Group ?? child.transportGroup;
+              const days = Array.from(passenger.days.values()).sort(
+                (a: any, b: any) =>
+                  new Date(a.date).getTime() - new Date(b.date).getTime()
+              );
+              const weekOutstanding = outstandingFor(
+                days.flatMap((day: any) => day.trips)
+              );
+              return (
+                <details
+                  key={`${passenger.week.id}:${child.id}`}
+                  className="rounded-lg border p-3"
                 >
-                  Editar semana
-                </Button>
-              </>
-            )}
-            {week.days.map((day: any) => (
-              <div key={day.id} className="mt-5 border-t pt-4">
-                {(() => {
-                  const outboundCount = day.trips.filter(
-                    (trip: any) => trip.direction === 'OUTBOUND'
-                  ).length;
-                  const fleet = getTransportFleetPlan(outboundCount);
-                  return (
-                    <h3 className="font-semibold">
-                      {day.date.slice(0, 10)} · {outboundCount} anotados ·{' '}
-                      {fleet.vans.length
-                        ? fleet.vans
-                            .map((seats) => `1 trafic de ${seats}`)
-                            .join(' + ')
-                        : 'sin trafics asignadas todavía'}
-                    </h3>
-                  );
-                })()}
-                {day.destinations.map((item: any) => (
-                  <p key={item.id} className="text-xs text-muted-foreground">
-                    {getCycle2027GroupLabel(item.groupName)}: {item.destination}
-                  </p>
-                ))}
-                <div className="mt-2 grid gap-3 md:grid-cols-2">
-                  {(['OUTBOUND', 'RETURN'] as const).map((direction) => {
-                    const trips = day.trips.filter(
-                      (trip: any) => trip.direction === direction
-                    );
-                    return (
-                      <div key={direction} className="rounded bg-muted/40 p-3">
-                        <p className="font-medium">
-                          {direction === 'OUTBOUND' ? 'Ida' : 'Vuelta'} ·{' '}
-                          {trips.length} chicos
-                        </p>
-                        {trips.map((trip: any) => {
-                          const selectedIds = payment.legIds
-                            .split(',')
-                            .map((id) => id.trim())
-                            .filter(Boolean);
-                          const paymentParts = trip.paymentParts ?? [];
-                          const paymentMethods = Array.from(
-                            new Set(
-                              paymentParts.map(
-                                (part: any) => part.payment.method as string
-                              )
+                  <summary className="cursor-pointer font-semibold">
+                    {child.name} {child.lastName}
+                    {groupName ? ` · ${getCycle2027GroupLabel(groupName)}` : ''}
+                    {' · '}
+                    {days.length} {days.length === 1 ? 'día' : 'días'} ·{' '}
+                    {passenger.week.name}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {days.map((day: any) => {
+                      const due = outstandingFor(day.trips);
+                      const paid = day.trips.reduce(
+                        (sum: number, trip: any) =>
+                          sum +
+                          (trip.paymentParts ?? []).reduce(
+                            (partsTotal: number, part: any) =>
+                              partsTotal + part.amount,
+                            0
+                          ),
+                        0
+                      );
+                      const methods = Array.from(
+                        new Set(
+                          day.trips.flatMap((trip: any) =>
+                            (trip.paymentParts ?? []).map((part: any) =>
+                              part.payment.method === 'MERCADO_PAGO_IN_PERSON'
+                                ? 'MP'
+                                : part.payment.method === 'EFT'
+                                  ? 'EFT'
+                                  : 'efectivo'
                             )
                           )
-                            .map((method) =>
-                              method === 'CASH'
-                                ? 'efectivo'
-                                : 'Mercado Pago presencial'
-                            )
-                            .join(', ');
-                          return (
-                            <div
-                              key={trip.id}
-                              className="mt-2 flex flex-wrap items-center gap-2 text-sm"
-                            >
-                              {data.permissions?.manageAttendance && (
-                                <label className="flex items-center gap-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(trip.boardedAt)}
-                                    onChange={(e) =>
-                                      post({
-                                        action: 'attendance',
-                                        legId: trip.id,
-                                        boarded: e.target.checked,
-                                      })
-                                    }
-                                  />
-                                  Subió
-                                </label>
-                              )}
-                              {data.permissions?.managePayments && (
-                                <label className="flex items-center gap-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedIds.includes(trip.id)}
-                                    onChange={(e) =>
-                                      setPayment({
-                                        ...payment,
-                                        legIds: (e.target.checked
-                                          ? [...selectedIds, trip.id]
-                                          : selectedIds.filter(
-                                              (id) => id !== trip.id
-                                            )
-                                        ).join(', '),
-                                      })
-                                    }
-                                  />
-                                  Incluir pago
-                                </label>
-                              )}
-                              <span>
-                                {trip.reservation.child.name}{' '}
-                                {trip.reservation.child.lastName}
-                                {(trip.reservation.child.cycle2027Group ??
-                                  trip.reservation.child.transportGroup) &&
-                                  ` · ${getCycle2027GroupLabel(trip.reservation.child.cycle2027Group ?? trip.reservation.child.transportGroup)}`}
-                                {trip.reservation.user
-                                  ? ` · ${trip.reservation.user.phone ?? trip.reservation.user.email}`
-                                  : ''}
-                                {data.permissions?.managePayments && (
-                                  <>
-                                    {' '}
-                                    · ${trip.price.toLocaleString(
-                                      'es-AR'
-                                    )} ·{' '}
-                                    {paymentParts.reduce(
-                                      (sum: number, part: any) =>
-                                        sum + part.amount,
-                                      0
-                                    )
-                                      ? `pagó $${paymentParts.reduce((sum: number, part: any) => sum + part.amount, 0).toLocaleString('es-AR')}${paymentMethods ? ` · ${paymentMethods}` : ''}`
-                                      : 'pendiente'}
-                                  </>
-                                )}
+                        )
+                      ).join(' · ');
+                      const destination =
+                        day.destinations?.find(
+                          (item: any) => item.groupName === groupName
+                        )?.destination ??
+                        passenger.week.destinations?.find(
+                          (item: any) => item.groupName === groupName
+                        )?.destination;
+                      return (
+                        <div
+                          key={day.id}
+                          className="rounded-md bg-muted/40 p-3"
+                        >
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <h3 className="font-semibold">
+                              {day.date.slice(0, 10)}
+                              {destination ? ` · ${destination}` : ''}
+                            </h3>
+                            {data.permissions?.managePayments && (
+                              <span className="text-xs text-muted-foreground">
+                                {due
+                                  ? `Pendiente $${due.toLocaleString('es-AR')}${paid ? ` · pagó $${paid.toLocaleString('es-AR')}${methods ? ` (${methods})` : ''}` : ''}`
+                                  : `Pagó $${paid.toLocaleString('es-AR')}${methods ? ` · ${methods}` : ''}`}
                               </span>
+                            )}
+                          </div>
+                          {(['OUTBOUND', 'RETURN'] as const).map(
+                            (direction) => {
+                              const trip = day.trips.find(
+                                (item: any) => item.direction === direction
+                              );
+                              if (!trip) return null;
+                              return (
+                                <div
+                                  key={trip.id}
+                                  className="mt-2 rounded border bg-background p-2"
+                                >
+                                  <p className="font-medium">
+                                    {child.name} {child.lastName} ·{' '}
+                                    {direction === 'OUTBOUND'
+                                      ? 'Ida'
+                                      : 'Vuelta'}
+                                  </p>
+                                  {data.permissions?.manageAttendance && (
+                                    <label className="mt-1 flex items-center gap-2 text-sm">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(trip.boardedAt)}
+                                        disabled={savingAction === 'attendance'}
+                                        onChange={(event) =>
+                                          post({
+                                            action: 'attendance',
+                                            legId: trip.id,
+                                            boarded: event.target.checked,
+                                          })
+                                        }
+                                      />
+                                      Subió
+                                    </label>
+                                  )}
+                                </div>
+                              );
+                            }
+                          )}
+                          {data.permissions?.managePayments && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <Button
+                                className="px-3 py-1.5"
+                                disabled={!due || Boolean(savingAction)}
+                                onClick={() =>
+                                  payForChild(
+                                    child.id,
+                                    passenger.week.id,
+                                    'MERCADO_PAGO_IN_PERSON',
+                                    day.id
+                                  )
+                                }
+                              >
+                                Pago día MP · ${due.toLocaleString('es-AR')}
+                              </Button>
+                              <Button
+                                className="px-3 py-1.5"
+                                variant="outline"
+                                disabled={!due || Boolean(savingAction)}
+                                onClick={() =>
+                                  payForChild(
+                                    child.id,
+                                    passenger.week.id,
+                                    'EFT',
+                                    day.id
+                                  )
+                                }
+                              >
+                                Pago día EFT · ${due.toLocaleString('es-AR')}
+                              </Button>
                             </div>
-                          );
-                        })}
+                          )}
+                        </div>
+                      );
+                    })}
+                    {data.permissions?.managePayments && (
+                      <div className="rounded-md border p-3">
+                        <p className="text-sm font-medium">
+                          Semana: ${weekOutstanding.toLocaleString('es-AR')}{' '}
+                          pendientes
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button
+                            className="px-3 py-1.5"
+                            disabled={!weekOutstanding || Boolean(savingAction)}
+                            onClick={() =>
+                              payForChild(
+                                child.id,
+                                passenger.week.id,
+                                'MERCADO_PAGO_IN_PERSON'
+                              )
+                            }
+                          >
+                            Pago semana MP · $
+                            {weekOutstanding.toLocaleString('es-AR')}
+                          </Button>
+                          <Button
+                            className="px-3 py-1.5"
+                            variant="outline"
+                            disabled={!weekOutstanding || Boolean(savingAction)}
+                            onClick={() =>
+                              payForChild(child.id, passenger.week.id, 'EFT')
+                            }
+                          >
+                            Pago semana EFT · $
+                            {weekOutstanding.toLocaleString('es-AR')}
+                          </Button>
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-                {data.permissions?.managePayments && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-muted-foreground">
-                      Seleccionados:{' '}
-                      {
-                        payment.legIds.split(',').filter((id) => id.trim())
-                          .length
-                      }
-                    </span>
-                    <input
-                      className="w-32 rounded border p-2 text-sm"
-                      type="number"
-                      min="1"
-                      placeholder="Importe"
-                      value={payment.amount}
-                      onChange={(e) =>
-                        setPayment({ ...payment, amount: e.target.value })
-                      }
-                    />
-                    <select
-                      className="rounded border p-2 text-sm"
-                      value={payment.method}
-                      onChange={(e) =>
-                        setPayment({ ...payment, method: e.target.value })
-                      }
-                    >
-                      <option value="CASH">Efectivo</option>
-                      <option value="MERCADO_PAGO_IN_PERSON">
-                        Mercado Pago presencial
-                      </option>
-                    </select>
-                    <Button
-                      onClick={() =>
-                        post({
-                          action: 'payment',
-                          legIds: payment.legIds
-                            .split(',')
-                            .map((id) => id.trim())
-                            .filter(Boolean),
-                          amount: Number(payment.amount),
-                          method: payment.method,
-                        })
-                      }
-                    >
-                      Registrar pago
-                    </Button>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+                </details>
+              );
+            })}
+            {normalizedSearch && visiblePassengers.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No encontramos una inscripción con ese nombre.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      {data.permissions?.manageAttendance &&
+        data.weeks.map((week: any) => (
+          <section
+            key={`close-${week.id}`}
+            className="mt-6 rounded-xl border p-5"
+          >
+            <h2 className="text-xl font-semibold">
+              Cierre de viaje · {week.name}
+            </h2>
+            <div className="mt-3 space-y-3">
+              {week.days.map((day: any) => {
+                const closure = day.closedTrip;
+                const outboundCount = day.trips.filter(
+                  (trip: any) => trip.direction === 'OUTBOUND'
+                ).length;
+                const fleet = getTransportFleetPlan(outboundCount);
+                const fleetLabel = fleet.vans.length
+                  ? fleet.vans
+                      .map((seats) => `1 trafic de ${seats}`)
+                      .join(' + ')
+                  : 'sin trafics asignadas todavía';
+                return (
+                  <details key={day.id} className="rounded-lg border p-3">
+                    <summary className="cursor-pointer font-medium">
+                      {day.date.slice(0, 10)} · {outboundCount} anotados ·{' '}
+                      {fleetLabel} ·{' '}
+                      {closure ? 'viaje cerrado' : 'pendiente de cierre'}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {closure?.groups?.length ? (
+                        closure.groups.map((group: any) => (
+                          <div
+                            key={group.groupName}
+                            className="rounded-md bg-muted/40 p-3"
+                          >
+                            <h3 className="font-semibold">
+                              {getCycle2027GroupLabel(group.groupName)} ·{' '}
+                              {group.destination}
+                            </h3>
+                            <ul className="mt-1 list-inside list-disc text-sm">
+                              {group.participants.map((participant: any) => (
+                                <li key={participant.childId}>
+                                  {participant.name} (
+                                  {participant.directions
+                                    .map((direction: string) =>
+                                      direction === 'OUTBOUND'
+                                        ? 'ida'
+                                        : 'vuelta'
+                                    )
+                                    .join(' y ')}
+                                  )
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Todavía no hay pasajeros marcados como “Subió”.
+                        </p>
+                      )}
+                      <Button
+                        disabled={Boolean(savingAction)}
+                        onClick={() => closeTrip(day.id)}
+                      >
+                        {closure ? 'Actualizar cierre' : 'Cerrar viaje'}
+                      </Button>
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
           </section>
         ))}
     </main>
