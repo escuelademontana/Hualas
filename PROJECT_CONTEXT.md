@@ -183,8 +183,9 @@ Database integrity notes:
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Families can select all
   four service days for a child at once or select a round trip, outbound-only,
-  or return-only for each day. A single direction costs half of the daily or
-  weekly per-day fare. The booking screen shows only the destination for each
+  or return-only for each day. Each day costs $8,000 regardless of direction;
+  reserving all four days costs $25,000 even with only one direction per day.
+  The booking screen shows only the destination for each
   child's assigned group. The add-child form stays closed until a family opens
   it with the “Agregar hija/o” button and closes after a successful save.
   `/transporte/mis-reservas` shows teacher attendance as present or awaiting
@@ -205,8 +206,8 @@ Database integrity notes:
   transport-only children, while linked Hualas children use their assigned
   cycle group.
   Service runs Monday through Thursday at 9:00 Argentina time. A day costs
-  $8,000 per child for the round trip; reserving all four days of a week costs
-  $25,000. A one-way trip costs half. Families can reserve or cancel an unpaid
+  $8,000 per child for one or both directions; reserving all four days of a
+  week costs $25,000. Families can reserve or cancel an unpaid
   leg or round trip until 12 hours before departure. General admins assign or
   revoke transport admin access at
   `/admin/transport-admins`; each permission grant, edit, and revocation is

@@ -35,7 +35,8 @@ route, update this file in the same change.
     group is suggested by date and changing it requires a confirmation dialog.
     They can reserve an entire four-day week or select ida y vuelta, solo ida,
     or solo vuelta per child/day. The booking screen shows only destinations
-    for their children's assigned groups; one-way trips cost half of the fare.
+    for their children's assigned groups. The daily fare is the same for one
+    or both directions, with a $25,000 price for one trip on all four days.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
@@ -232,8 +233,10 @@ Methods below come from the current `route.ts` exports.
     12-hour booking deadline.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
   - Lists own trips and transactionally adds individual outbound and/or return
-    legs, with family ownership, group, deadline, and capacity checks. One-way
-    legs cost half of the daily fare. Family ownership is resolved before the
+    legs, with family ownership, group, deadline, and capacity checks. A single
+    direction costs the same daily fare as a round trip; each four-day week
+    costs $25,000 when every day has at least one selected direction. Family
+    ownership is resolved before the
     transaction to avoid exhausting production's single-connection pool.
     Fleet sizing scales automatically by booking count using 15- or 19-seat
     vans.

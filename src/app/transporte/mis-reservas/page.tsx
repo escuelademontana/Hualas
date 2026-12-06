@@ -115,9 +115,9 @@ export default function MyTransportReservationsPage() {
               ))}
             </ul>
             <p className="mt-2 text-xs text-muted-foreground">
-              La tarifa diaria cubre ida y vuelta; cada tramo individual cuesta
-              la mitad. Para corregir una reserva con pago registrado, contactá
-              al equipo de transporte.
+              Cada día cuesta $8.000 por chico, ya sea solo ida, solo vuelta o
+              ida y vuelta. Los cuatro días cuestan $25.000. Para corregir una
+              reserva con pago registrado, contactá al equipo de transporte.
             </p>
           </article>
         ))}

@@ -236,7 +236,7 @@ describe('POST /api/transporte/reservations', () => {
     expect(await response.json()).toEqual({ added: 1 });
     expect(tx.transportReservationLeg.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ direction: 'OUTBOUND', price: 4000 }),
+        data: expect.objectContaining({ direction: 'OUTBOUND', price: 8000 }),
       })
     );
   });

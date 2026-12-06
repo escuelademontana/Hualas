@@ -786,9 +786,9 @@ export default function TransportBooking() {
               estimado ${estimatedTotal.toLocaleString('es-AR')}
             </p>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              La tarifa por día cubre ida y vuelta; solo ida o solo vuelta
-              cuesta la mitad. La semana completa de lunes a jueves cuesta
-              $25.000 por chico. El pago se hace en el lugar.
+              Cada día cuesta $8.000 por chico, ya sea solo ida, solo vuelta o
+              ida y vuelta. Si reservás los cuatro días, el total semanal es
+              $25.000. El pago se hace en el lugar.
             </p>
             <Button
               disabled={

@@ -1,7 +1,7 @@
 import { priceSelectedDays } from '../pricing';
 
 describe('transport pricing', () => {
-  it('prices daily round trips and one-way selections correctly', () => {
+  it('charges the same daily fare for one direction or a round trip', () => {
     const priced = priceSelectedDays(
       [
         {
@@ -25,7 +25,7 @@ describe('transport pricing', () => {
     expect(priced).toEqual([
       { serviceDayId: 'monday', price: 4000 },
       { serviceDayId: 'monday', price: 4000 },
-      { serviceDayId: 'tuesday', price: 4000 },
+      { serviceDayId: 'tuesday', price: 8000 },
     ]);
   });
 
@@ -43,7 +43,7 @@ describe('transport pricing', () => {
     expect(priced.reduce((sum, item) => sum + item.price, 0)).toBe(25000);
   });
 
-  it('charges half of the daily fare for one-way trips', () => {
+  it('charges the full daily fare for a one-way trip', () => {
     const priced = priceSelectedDays(
       [
         {
@@ -55,10 +55,10 @@ describe('transport pricing', () => {
       ],
       new Map([['monday', 1]])
     );
-    expect(priced).toEqual([{ serviceDayId: 'monday', price: 4000 }]);
+    expect(priced).toEqual([{ serviceDayId: 'monday', price: 8000 }]);
   });
 
-  it('charges half of the four-day fare for a full week of one-way trips', () => {
+  it('charges the full weekly fare for one trip each day', () => {
     const dates = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'];
     const priced = priceSelectedDays(
       dates.map((date, index) => ({
@@ -69,7 +69,7 @@ describe('transport pricing', () => {
       })),
       new Map(dates.map((_, index) => [String(index), 1]))
     );
-    expect(priced.reduce((sum, item) => sum + item.price, 0)).toBe(12500);
+    expect(priced.reduce((sum, item) => sum + item.price, 0)).toBe(25000);
   });
 
   it('does not combine consecutive days from different weeks', () => {
