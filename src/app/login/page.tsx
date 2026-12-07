@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Image from 'next/image';
@@ -11,6 +11,7 @@ import { useTranslation } from '@/components/language-provider';
 import { Eye, EyeOff } from 'lucide-react';
 
 export default function LoginPage() {
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,15 +20,15 @@ export default function LoginPage() {
   const router = useRouter();
   const t = useTranslation().auth;
 
-  const getSafeReturnTo = () => {
+  useEffect(() => {
     const returnTo = new URLSearchParams(window.location.search).get(
       'returnTo'
     );
-    return returnTo?.startsWith('/') && !returnTo.startsWith('//')
-      ? returnTo
-      : null;
-  };
-  const isTransportSignIn = getSafeReturnTo()?.startsWith('/transporte');
+    setReturnTo(
+      returnTo?.startsWith('/') && !returnTo.startsWith('//') ? returnTo : null
+    );
+  }, []);
+  const isTransportSignIn = returnTo?.startsWith('/transporte');
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,11 +53,11 @@ export default function LoginPage() {
         };
 
         setTimeout(
-          () => router.push(getSafeReturnTo() ?? data.redirectUrl ?? '/'),
+          () => router.push(returnTo ?? data.redirectUrl ?? '/'),
           1000
         );
       } catch {
-        setTimeout(() => router.push(getSafeReturnTo() ?? '/'), 1000);
+        setTimeout(() => router.push(returnTo ?? '/'), 1000);
       }
     }
   };
@@ -150,7 +151,7 @@ export default function LoginPage() {
               className="w-full flex items-center justify-center gap-2 bg-white border border-border text-foreground hover:bg-muted"
               onClick={() =>
                 signIn('google', {
-                  callbackUrl: getSafeReturnTo() ?? '/post-login',
+                  callbackUrl: returnTo ?? '/post-login',
                 })
               }
             >

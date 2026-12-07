@@ -71,6 +71,9 @@ route, update this file in the same change.
 ### Auth
 
 - `/login` -> `src/app/login/page.tsx`
+  - Handles a validated `returnTo` query after client mount so protected pages
+    such as transport staff screens can redirect through sign-in without a
+    server-rendering browser-global error.
 - `/register` -> `src/app/register/page.tsx`
 - `/forgot-password` -> `src/app/forgot-password/page.tsx`
 - `/reset-password` -> `src/app/reset-password/page.tsx`
