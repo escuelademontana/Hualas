@@ -28,8 +28,6 @@ export default function LoginPage() {
       returnTo?.startsWith('/') && !returnTo.startsWith('//') ? returnTo : null
     );
   }, []);
-  const isTransportSignIn = returnTo?.startsWith('/transporte');
-
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
@@ -133,43 +131,28 @@ export default function LoginPage() {
             <input type="hidden" name="auth-type" value="login" />
           </Form>
 
-          {!isTransportSignIn && (
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t" />
-              </div>
-              <div className="relative flex justify-center text-xs">
-                <span className="bg-card px-2 text-muted-foreground uppercase tracking-wide">
-                  o
-                </span>
-              </div>
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
             </div>
-          )}
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-card px-2 text-muted-foreground uppercase tracking-wide">
+                o
+              </span>
+            </div>
+          </div>
 
-          {!isTransportSignIn && (
-            <Button
-              className="w-full flex items-center justify-center gap-2 bg-white border border-border text-foreground hover:bg-muted"
-              onClick={() =>
-                signIn('google', {
-                  callbackUrl: returnTo ?? '/post-login',
-                })
-              }
-            >
-              <Image
-                src="/google.svg"
-                alt="Google logo"
-                width={18}
-                height={18}
-              />
-              {t.signInWithGoogle}
-            </Button>
-          )}
-          {isTransportSignIn && (
-            <p className="text-xs text-muted-foreground">
-              Si creaste tu cuenta con Google y no tenés contraseña, usá
-              “¿Olvidaste tu contraseña?” para ingresar con este email.
-            </p>
-          )}
+          <Button
+            className="w-full flex items-center justify-center gap-2 bg-white border border-border text-foreground hover:bg-muted"
+            onClick={() =>
+              signIn('google', {
+                callbackUrl: returnTo ?? '/post-login',
+              })
+            }
+          >
+            <Image src="/google.svg" alt="Google logo" width={18} height={18} />
+            {t.signInWithGoogle}
+          </Button>
         </div>
       </div>
     </div>

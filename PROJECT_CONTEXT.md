@@ -176,10 +176,12 @@ Database integrity notes:
 - Users can have multiple capabilities; page visibility follows `activeRole` and role switching.
 - Transport access is at `/transporte`; returning families use
   `/transporte/mis-reservas`. New families create accounts at `/register` and
-  use the same email and password as the rest of Hualas; `returnTo` sends them
-  back to transport after registration. `/api/transporte/register` is retired
-  and cannot create a separate transport account. Existing transport-only
-  accounts can use only transport and authentication routes, and transport
+  use the same Hualas email and password; the email signup form asks families
+  to repeat the password, while Google signup uses Google directly. Both
+  `/register` and `/login` preserve the validated `returnTo`, including
+  `/transporte`. `/api/transporte/register` is retired and cannot create a
+  separate transport account. Existing transport-only accounts can use only
+  transport and authentication routes, and transport
   APIs scope children and trips to the signed-in account. The family schedule
   API includes destinations only for groups assigned to children accessible to
   that account. The staff

@@ -76,10 +76,13 @@ route, update this file in the same change.
 - `/login` -> `src/app/login/page.tsx`
   - Handles a validated `returnTo` query after client mount so protected pages
     such as transport staff screens can redirect through sign-in without a
-    server-rendering browser-global error.
+    server-rendering browser-global error. Email/password and Google sign-in
+    are both available and preserve the return path.
 - `/register` -> `src/app/register/page.tsx`
   - Uses the shared Hualas account flow, accepts a validated `returnTo`, and
-    offers a login link when the email already has an account.
+    requires matching password confirmation for email signups, and offers a
+    login link when the email already has an account. Google signup skips the
+    password fields and also preserves the return path.
 - `/forgot-password` -> `src/app/forgot-password/page.tsx`
 - `/reset-password` -> `src/app/reset-password/page.tsx`
 - `/post-login` -> `src/app/post-login/page.tsx`

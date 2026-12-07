@@ -14,6 +14,7 @@ import { Eye, EyeOff } from 'lucide-react';
 export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -41,6 +42,12 @@ export default function RegisterPage() {
     setError('');
     setSuccess('');
     setExistingAccountLoginHref('/login');
+    if (password !== confirmPassword) {
+      setError(
+        'Las contraseñas no coinciden. Revisá ambas e intentá de nuevo.'
+      );
+      return;
+    }
     const parsed = registerSchema.safeParse({ email, password, name });
     if (!parsed.success) {
       setError('Revisá el nombre, el email y la contraseña.');
@@ -92,6 +99,7 @@ export default function RegisterPage() {
       );
       setEmail('');
       setPassword('');
+      setConfirmPassword('');
       setName('');
       router.push(returnTo ?? '/profile?onboarding=1');
     } catch {
@@ -142,6 +150,7 @@ export default function RegisterPage() {
                 placeholder="Contraseña"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -159,6 +168,19 @@ export default function RegisterPage() {
                 )}
               </button>
             </div>
+            <input
+              className={inputClass}
+              id="register-confirm-password"
+              name="confirmPassword"
+              type="password"
+              placeholder="Repetir contraseña"
+              autoComplete="new-password"
+              aria-label="Repetir contraseña"
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
             {error && (
               <div className="space-y-1">
                 <p className="text-destructive text-sm">{error}</p>
