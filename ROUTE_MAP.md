@@ -53,11 +53,18 @@ route, update this file in the same change.
     and payments. Professors with explicit transport grants see only the
     operation controls and data allowed by their attendance/payment scopes.
     Group labels show only the animal name. The panel calculates 15/19-seat
-    van requirements from each day's bookings. Attendance/payment staff can
-    search passengers by name, expand their enrolled service days, record a
-    daily or whole-week payment using MP or EFT, and close a day's trip. Closed
-    manifests are saved in `DbAuditLog`, grouped by transport group, destination,
-    participant, and boarded direction.
+    van requirements from each day's bookings. Attendance/payment staff expand
+    a service day to see all enrolled children grouped by the adult account;
+    they can mark boarding by direction, record a family's daily or weekly
+    payment by Mercado Pago or cash, and reverse a mistaken payment. Reversals
+    are retained in `DbAuditLog`. The same day view contains the close-trip
+    manifest grouped by transport group, destination, participant, and boarded
+    direction. The report link is visible only to active ADMINs.
+- `/transporte/admin/informe` -> `src/app/transporte/admin/informe/page.tsx`
+  - Active ADMIN only. `transport-report.tsx` summarizes weekly collections by
+    Mercado Pago, cash, and legacy transfers, lists boarded passengers by date,
+    group, and destination, and shows outstanding balances grouped by booking
+    adult account.
 - `/demo-transporte` -> `src/app/demo-transporte/page.tsx`
   - Public visual preview with fictional data; has no database or API writes.
 
@@ -256,11 +263,13 @@ Methods below come from the current `route.ts` exports.
 - `GET, POST` `/api/transporte/admin` -> `src/app/api/transporte/admin/route.ts`
   - ADMINs configure schedules and destinations. Explicit staff scopes gate
     schedule, destination, attendance, and payment mutations separately. Staff
-    payment actions charge one child's outstanding day or week balance and
-    support Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. `closeTrip` writes a
-    boarded-passenger manifest to `DbAuditLog`; GET returns the latest closure
-    per day to attendance staff. GET omits guardian and payment data unless the
-    caller has the matching grant.
+    payment actions charge one family's outstanding day or week balance using
+    Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or cash. `undoPayment` records an
+    auditable reversal in `DbAuditLog` without deleting the original receipt.
+    `closeTrip` writes a boarded-passenger manifest to `DbAuditLog`; GET returns
+    the latest closure per day to attendance staff. GET omits guardian and
+    payment data unless the caller has the matching grant. Reports use this
+    endpoint only after the active ADMIN page guard succeeds.
 - `GET, POST, PATCH, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
   - Active ADMINs grant, edit, and revoke four scoped transport capabilities
     for active professors, with audit records.
@@ -477,8 +486,10 @@ Native iPhone and Android clients use bearer-token auth through these
 - Summer transport SQL checks: `prisma/security-tests/transport-security.sql`
 - Transport access and pricing helpers: `src/lib/transport/`
 - Transport operations UI: `src/app/transporte/admin/transport-admin-panel.tsx`;
-  staff payments and saved day-close manifests are handled by
-  `src/app/api/transporte/admin/route.ts` and stored in `DbAuditLog`.
+  daily attendance, family payments, payment reversals, and saved day-close
+  manifests are handled by `src/app/api/transporte/admin/route.ts`; reversals
+  and manifests are recorded in `DbAuditLog`. Admin-only reports live at
+  `src/app/transporte/admin/informe/` and use the permission-scoped admin API.
 - EFT transport payment method schema change:
   `prisma/migrations/20261206120000_transport_eft_payment_method/`.
 - Staging SQL assertions for RLS/grants: `prisma/security-tests/data-api-lockdown.sql`

@@ -209,12 +209,19 @@ Database integrity notes:
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
   fares, and payment status, without guardian contact data. In
-  `/transporte/admin`, staff use a passenger-name search with enrolled days in a
-  collapsible list. Staff can record the outstanding payment for one day or
-  for the whole child/week using Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or
-  electronic transfer (`EFT`); legacy cash payments remain readable. Closing
-  a service day snapshots boarded passengers by group, destination, and
-  direction in `DbAuditLog`, where transport staff can retrieve the manifest.
+  `/transporte/admin`, staff expand a service day to see all enrolled children
+  grouped by the adult account that booked them. Staff mark boarding per
+  direction and can record one daily or weekly payment for all active trips
+  under that family account using Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or
+  cash. Undoing a mistaken payment keeps the original payment and writes a
+  `void_payment` event to `DbAuditLog`; balances and reports ignore reversed
+  payments. Historical EFT payments remain readable. The day accordion also
+  contains the close-trip manifest, grouped by transport group, destination,
+  participant, and boarded direction. `/transporte/admin/informe` is restricted
+  to the active ADMIN profile and reports passengers who boarded, collections
+  by Mercado Pago, cash, and legacy transfer, and outstanding balances grouped
+  by booking adult account. Outstanding balances are calculated from active
+  reserved legs whether or not the child boarded.
   Transport reuses `CYCLE_2027_GROUPS`; families see animal-only group labels while the
   existing canonical group values and date ranges remain stable for stored
   assignments. Families select from those groups for

@@ -50,10 +50,34 @@ const childPaymentSchema = z.object({
   serviceDayId: z.string().min(1).optional(),
   method: z.enum(['MERCADO_PAGO_IN_PERSON', 'EFT']),
 });
+const familyPaymentSchema = z.object({
+  action: z.literal('paymentForFamily'),
+  familyUserId: z.string().min(1),
+  weekId: z.string().min(1),
+  serviceDayId: z.string().min(1).optional(),
+  method: z.enum(['CASH', 'MERCADO_PAGO_IN_PERSON']),
+});
+const undoPaymentSchema = z.object({
+  action: z.literal('undoPayment'),
+  paymentId: z.string().min(1),
+});
 const closeTripSchema = z.object({
   action: z.literal('closeTrip'),
   serviceDayId: z.string().min(1),
 });
+
+async function getVoidedTransportPaymentIds(paymentIds: string[]) {
+  if (!paymentIds.length) return new Set<string>();
+  const logs = await prisma.dbAuditLog.findMany({
+    where: {
+      model: 'TransportPayment',
+      action: 'void_payment',
+      recordId: { in: paymentIds },
+    },
+    select: { recordId: true },
+  });
+  return new Set(logs.map((item: any) => item.recordId));
+}
 
 export async function GET() {
   const context = await getTransportUser();
@@ -90,15 +114,18 @@ export async function GET() {
                           cycle2027Group: true,
                         },
                       },
-                      user: {
-                        select: { name: true, email: true, phone: true },
-                      },
+                      user: { select: { id: true, name: true } },
                     },
                   },
                   paymentParts: {
                     include: {
                       payment: {
-                        select: { amount: true, method: true, createdAt: true },
+                        select: {
+                          id: true,
+                          amount: true,
+                          method: true,
+                          createdAt: true,
+                        },
                       },
                     },
                   },
@@ -148,6 +175,7 @@ export async function GET() {
                           : {}),
                         reservation: {
                           select: {
+                            userId: true,
                             child: {
                               select: {
                                 id: true,
@@ -166,6 +194,7 @@ export async function GET() {
                                   amount: true,
                                   payment: {
                                     select: {
+                                      id: true,
                                       amount: true,
                                       method: true,
                                       createdAt: true,
@@ -212,9 +241,36 @@ export async function GET() {
       if (closureByDay.has(day.id)) day.closedTrip = closureByDay.get(day.id);
     }
   }
+  if (permissions.managePayments) {
+    const paymentIds = Array.from(
+      new Set(
+        (weeks as any[]).flatMap((week) =>
+          week.days.flatMap((day: any) =>
+            day.trips.flatMap((trip: any) =>
+              (trip.paymentParts ?? []).map((part: any) => part.payment.id)
+            )
+          )
+        )
+      )
+    );
+    if (paymentIds.length) {
+      const voidedPaymentIds = await getVoidedTransportPaymentIds(paymentIds);
+      for (const week of weeks as any[]) {
+        for (const day of week.days) {
+          for (const trip of day.trips) {
+            if (trip.paymentParts)
+              trip.paymentParts = trip.paymentParts.filter(
+                (part: any) => !voidedPaymentIds.has(part.payment.id)
+              );
+          }
+        }
+      }
+    }
+  }
   return NextResponse.json({
     weeks,
     permissions,
+    isAdmin: isGlobalAdmin,
   });
 }
 
@@ -237,6 +293,8 @@ export async function POST(request: Request) {
     attendance: permissions.manageAttendance,
     payment: permissions.managePayments,
     paymentForChild: permissions.managePayments,
+    paymentForFamily: permissions.managePayments,
+    undoPayment: permissions.managePayments,
     closeTrip: permissions.manageAttendance,
   }[
     action as
@@ -245,6 +303,8 @@ export async function POST(request: Request) {
       | 'attendance'
       | 'payment'
       | 'paymentForChild'
+      | 'paymentForFamily'
+      | 'undoPayment'
       | 'closeTrip'
   ];
   if (!actionAllowed)
@@ -260,9 +320,13 @@ export async function POST(request: Request) {
             ? paymentSchema.safeParse(body)
             : action === 'paymentForChild'
               ? childPaymentSchema.safeParse(body)
-              : action === 'closeTrip'
-                ? closeTripSchema.safeParse(body)
-                : { success: false as const, error: null };
+              : action === 'paymentForFamily'
+                ? familyPaymentSchema.safeParse(body)
+                : action === 'undoPayment'
+                  ? undoPaymentSchema.safeParse(body)
+                  : action === 'closeTrip'
+                    ? closeTripSchema.safeParse(body)
+                    : { success: false as const, error: null };
   if (!parsed.success)
     return NextResponse.json({ error: 'invalid_data' }, { status: 400 });
   const data = parsed.data as any;
@@ -543,6 +607,141 @@ export async function POST(request: Request) {
           leg.price -
             leg.paymentParts.reduce(
               (sum: number, part: any) => sum + part.amount,
+              0
+            )
+        ),
+      }))
+      .filter((part: any) => part.amount > 0);
+    const amount = parts.reduce(
+      (sum: number, part: any) => sum + part.amount,
+      0
+    );
+    if (!amount)
+      return NextResponse.json({ error: 'nothing_to_pay' }, { status: 409 });
+    await prisma.transportPayment.create({
+      data: {
+        amount,
+        method: data.method,
+        recordedById: session!.user.id,
+        parts: { create: parts },
+      },
+    });
+    return NextResponse.json({ ok: true, amount }, { status: 201 });
+  }
+  if (data.action === 'undoPayment') {
+    const payment = await prisma.transportPayment.findUnique({
+      where: { id: data.paymentId },
+      select: {
+        id: true,
+        amount: true,
+        method: true,
+        createdAt: true,
+        parts: {
+          select: {
+            legId: true,
+            amount: true,
+            leg: { select: { reservation: { select: { userId: true } } } },
+          },
+        },
+      },
+    });
+    if (!payment || !payment.parts.length)
+      return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    const familyIds = new Set(
+      payment.parts.map((part: any) => part.leg.reservation.userId)
+    );
+    if (familyIds.size !== 1)
+      return NextResponse.json(
+        { error: 'mixed_family_payment_not_reversible' },
+        { status: 409 }
+      );
+    const alreadyVoided = await prisma.dbAuditLog.findFirst({
+      where: {
+        model: 'TransportPayment',
+        action: 'void_payment',
+        recordId: payment.id,
+      },
+      select: { id: true },
+    });
+    if (alreadyVoided)
+      return NextResponse.json(
+        { error: 'payment_already_voided' },
+        { status: 409 }
+      );
+    const voidedAt = new Date();
+    await basePrisma.$transaction(async (tx) => {
+      await tx.dbAuditLog.create({
+        data: {
+          model: 'TransportPayment',
+          action: 'void_payment',
+          recordId: payment.id,
+          userId: session!.user.id,
+          before: {
+            amount: payment.amount,
+            method: payment.method,
+            createdAt: payment.createdAt.toISOString(),
+            parts: payment.parts.map((part: any) => ({
+              legId: part.legId,
+              amount: part.amount,
+            })),
+          },
+          after: { voidedAt: voidedAt.toISOString() },
+        },
+      });
+    });
+    return NextResponse.json({ ok: true });
+  }
+  if (data.action === 'paymentForFamily') {
+    const day = data.serviceDayId
+      ? await prisma.transportServiceDay.findFirst({
+          where: {
+            id: data.serviceDayId,
+            weekId: data.weekId,
+            hasService: true,
+          },
+          select: { id: true },
+        })
+      : null;
+    if (data.serviceDayId && !day)
+      return NextResponse.json({ error: 'invalid_day' }, { status: 400 });
+    const familyLegs = await prisma.transportReservationLeg.findMany({
+      where: {
+        reservation: { userId: data.familyUserId, status: 'ACTIVE' },
+        serviceDay: {
+          weekId: data.weekId,
+          ...(day ? { id: day.id } : { hasService: true }),
+        },
+      },
+      select: {
+        id: true,
+        price: true,
+        paymentParts: {
+          select: { paymentId: true, amount: true },
+        },
+      },
+    });
+    if (!familyLegs.length)
+      return NextResponse.json(
+        { error: 'no_family_reservations' },
+        { status: 404 }
+      );
+    const paymentIds = Array.from(
+      new Set(
+        familyLegs.flatMap((leg: any) =>
+          leg.paymentParts.map((part: any) => part.paymentId)
+        )
+      )
+    );
+    const voidedPaymentIds = await getVoidedTransportPaymentIds(paymentIds);
+    const parts = familyLegs
+      .map((leg: any) => ({
+        legId: leg.id,
+        amount: Math.max(
+          0,
+          leg.price -
+            leg.paymentParts.reduce(
+              (sum: number, part: any) =>
+                sum + (voidedPaymentIds.has(part.paymentId) ? 0 : part.amount),
               0
             )
         ),
