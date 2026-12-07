@@ -29,8 +29,11 @@ route, update this file in the same change.
 - `/professors/[id]` -> `src/app/professors/[id]/page.tsx`
   - Public professor profile.
 - `/transporte` -> `src/app/transporte/page.tsx`
-  - Optional summer transport registration and booking. Family registration is
-    closed unless `TRANSPORT_REGISTRATION_ENABLED=true` after security checks.
+  - Summer transport booking. Families use their standard Hualas account;
+    unauthenticated families can create one at `/register?returnTo=%2Ftransporte`
+    or sign in at `/login?returnTo=%2Ftransporte`. Both flows return them to
+    transport after authentication. The retired transport-only signup API does
+    not create separate accounts.
     Families enter each child's name, surname, and birth date once; the 2027
     group is suggested by date and changing it requires a confirmation dialog.
     They can reserve an entire four-day week or select ida y vuelta, solo ida,
@@ -75,6 +78,8 @@ route, update this file in the same change.
     such as transport staff screens can redirect through sign-in without a
     server-rendering browser-global error.
 - `/register` -> `src/app/register/page.tsx`
+  - Uses the shared Hualas account flow, accepts a validated `returnTo`, and
+    offers a login link when the email already has an account.
 - `/forgot-password` -> `src/app/forgot-password/page.tsx`
 - `/reset-password` -> `src/app/reset-password/page.tsx`
 - `/post-login` -> `src/app/post-login/page.tsx`
@@ -237,8 +242,8 @@ Methods below come from the current `route.ts` exports.
 - `POST` `/api/auth/reset-password` -> `src/app/api/auth/reset-password/route.ts`
 - `POST` `/api/register` -> `src/app/api/register/route.ts`
 - `POST` `/api/transporte/register` -> `src/app/api/transporte/register/route.ts`
-  - Creates a `TRANSPORT_ONLY` account, disabled by default, and directs
-    existing emails to login or password recovery.
+  - Retired endpoint. Returns `410` with the standard Hualas registration URL;
+    families now create accounts through `/api/register`.
 - `GET` `/api/transporte/access` -> `src/app/api/transporte/access/route.ts`
   - Returns only whether the signed-in user can open the transport staff panel.
 - `GET, POST` `/api/transporte/children` -> `src/app/api/transporte/children/route.ts`

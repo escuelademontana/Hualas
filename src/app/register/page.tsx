@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { registerSchema } from '@/lib/validations/auth';
@@ -17,6 +18,8 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [existingAccountLoginHref, setExistingAccountLoginHref] =
+    useState('/login');
   const router = useRouter();
   const t = useTranslation().auth;
 
@@ -37,9 +40,10 @@ export default function RegisterPage() {
     event.preventDefault();
     setError('');
     setSuccess('');
+    setExistingAccountLoginHref('/login');
     const parsed = registerSchema.safeParse({ email, password, name });
     if (!parsed.success) {
-      setError('Invalid data');
+      setError('Revisá el nombre, el email y la contraseña.');
       return;
     }
     try {
@@ -48,6 +52,17 @@ export default function RegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data),
       });
+      const responseData = await res.json().catch(() => ({}));
+      if (responseData.error === 'User already exists') {
+        const returnTo = getSafeReturnTo();
+        setError('Ya existe una cuenta con ese email. Iniciá sesión.');
+        setExistingAccountLoginHref(
+          returnTo
+            ? `/login?returnTo=${encodeURIComponent(returnTo)}`
+            : '/login'
+        );
+        return;
+      }
       if (!res.ok) throw new Error('Request failed');
 
       const loginRes = await signIn('credentials', {
@@ -57,25 +72,32 @@ export default function RegisterPage() {
       });
 
       if (loginRes?.error) {
-        setSuccess(
-          'Registro exitoso. Iniciá sesión para completar tu perfil obligatorio.'
+        setSuccess('Registro exitoso. Iniciá sesión para continuar.');
+        const returnTo = getSafeReturnTo();
+        router.push(
+          returnTo
+            ? `/login?returnTo=${encodeURIComponent(returnTo)}`
+            : '/login'
         );
-        router.push('/login');
         return;
       }
 
       const returnTo = getSafeReturnTo();
       setSuccess(
-        returnTo
-          ? 'Registro exitoso. Te llevamos al pago de la cuota social.'
-          : 'Registro exitoso. Te llevamos a completar tu perfil.'
+        returnTo?.startsWith('/transporte')
+          ? 'Registro exitoso. Te llevamos al transporte.'
+          : returnTo
+            ? 'Registro exitoso. Te llevamos al pago de la cuota social.'
+            : 'Registro exitoso. Te llevamos a completar tu perfil.'
       );
       setEmail('');
       setPassword('');
       setName('');
       router.push(returnTo ?? '/profile?onboarding=1');
-    } catch (e) {
-      setError('Registration failed');
+    } catch {
+      setError(
+        'No se pudo crear la cuenta. Revisá los datos e intentá de nuevo.'
+      );
     }
   }
 
@@ -137,7 +159,19 @@ export default function RegisterPage() {
                 )}
               </button>
             </div>
-            {error && <p className="text-destructive text-sm">{error}</p>}
+            {error && (
+              <div className="space-y-1">
+                <p className="text-destructive text-sm">{error}</p>
+                {error.startsWith('Ya existe una cuenta') && (
+                  <Link
+                    className="text-sm font-medium text-primary underline"
+                    href={existingAccountLoginHref}
+                  >
+                    Iniciar sesión
+                  </Link>
+                )}
+              </div>
+            )}
             {success && <p className="text-success text-sm">{success}</p>}
             <Button type="submit" className="w-full">
               Registrarse

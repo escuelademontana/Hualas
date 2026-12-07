@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { signIn, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { priceSelectedDays } from '@/lib/transport/pricing';
@@ -51,7 +51,6 @@ export default function TransportBooking() {
     name: '',
     email: '',
     phone: '',
-    password: '',
   });
   const [newChild, setNewChild] = useState({
     name: '',
@@ -119,41 +118,6 @@ export default function TransportBooking() {
   useEffect(() => {
     if (status === 'authenticated') void refresh();
   }, [status]);
-
-  const createAccount = async (event: FormEvent) => {
-    event.preventDefault();
-    setMessage('');
-    setLoading(true);
-    const response = await fetch('/api/transporte/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(account),
-    });
-    if (response.status === 409) {
-      setMessage(
-        'Ya existe una cuenta con ese email. Iniciá sesión o recuperá la contraseña para continuar.'
-      );
-      setLoading(false);
-      return;
-    }
-    if (!response.ok) {
-      setMessage(
-        'No pudimos crear la cuenta. Revisá los datos e intentá de nuevo.'
-      );
-      setLoading(false);
-      return;
-    }
-    const result = await signIn('credentials', {
-      email: account.email,
-      password: account.password,
-      redirect: false,
-    });
-    if (result?.error) {
-      setMessage('La cuenta se creó. Iniciá sesión para continuar.');
-      router.push('/login?returnTo=%2Ftransporte');
-    } else window.location.assign('/transporte');
-    setLoading(false);
-  };
 
   const addChild = async (event: FormEvent) => {
     event.preventDefault();
@@ -382,59 +346,25 @@ export default function TransportBooking() {
       <main className="mx-auto max-w-3xl px-4 py-12">
         <h1 className="text-3xl font-bold">Transporte de verano</h1>
         <p className="mt-3 text-muted-foreground">
-          Registrarse es opcional. Cada familia puede llegar por sus propios
-          medios.
+          Ingresá con tu cuenta Hualas para reservar. Si todavía no tenés una,
+          podés crearla con tu correo y usarla también en la página del club.
         </p>
         <div className="mt-8 grid gap-8 md:grid-cols-2">
-          <form
-            onSubmit={createAccount}
-            className="space-y-3 rounded-xl border p-5"
-          >
+          <div className="rounded-xl border p-5">
             <h2 className="text-xl font-semibold">
-              Crear cuenta para transporte
+              ¿Todavía no tenés cuenta Hualas?
             </h2>
-            <input
-              className="w-full rounded border p-2"
-              placeholder="Nombre del adulto responsable"
-              value={account.name}
-              onChange={(e) => setAccount({ ...account, name: e.target.value })}
-              required
-            />
-            <input
-              className="w-full rounded border p-2"
-              type="email"
-              placeholder="Email"
-              value={account.email}
-              onChange={(e) =>
-                setAccount({ ...account, email: e.target.value })
-              }
-              required
-            />
-            <input
-              className="w-full rounded border p-2"
-              type="tel"
-              placeholder="Teléfono de contacto"
-              value={account.phone}
-              onChange={(e) =>
-                setAccount({ ...account, phone: e.target.value })
-              }
-              required
-            />
-            <input
-              className="w-full rounded border p-2"
-              type="password"
-              minLength={8}
-              placeholder="Contraseña (8 caracteres o más)"
-              value={account.password}
-              onChange={(e) =>
-                setAccount({ ...account, password: e.target.value })
-              }
-              required
-            />
-            <Button disabled={loading} className="w-full">
-              Crear cuenta
-            </Button>
-          </form>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Registrate con tu correo. Al terminar, volvés directamente al
+              transporte.
+            </p>
+            <Link
+              className="mt-4 inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+              href="/register?returnTo=%2Ftransporte"
+            >
+              Crear cuenta con email
+            </Link>
+          </div>
           <div className="rounded-xl border p-5">
             <h2 className="text-xl font-semibold">Ya tenés cuenta Hualas</h2>
             <p className="mt-2 text-sm text-muted-foreground">

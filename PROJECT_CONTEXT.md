@@ -58,9 +58,10 @@ Important models:
 
 - `User`: adult member / parent account. Roles: `MEMBER`, `PROFESSOR`, `COUNTER`, `ADMIN`, `SUPER_ADMIN`.
 - `UserRoleAssignment`: extra role capabilities available to a user.
-- `User.accessScope` defaults to `HUALAS`; accounts created at `/transporte`
-  use `TRANSPORT_ONLY`. Middleware blocks their access to all other web pages
-  and APIs, and the root layout hides general Hualas navigation.
+- `User.accessScope` defaults to `HUALAS`. New transport families create their
+  account through the standard `/register` flow and use the same Hualas login.
+  Existing legacy `TRANSPORT_ONLY` accounts remain restricted by middleware to
+  transport and authentication pages and APIs.
 - Summer transport uses `TransportWeek`, `TransportServiceDay`,
   `TransportGroupDestination`, `TransportReservation`,
   `TransportReservationLeg`, `TransportPayment`, `TransportPaymentPart`, and
@@ -174,12 +175,14 @@ Database integrity notes:
   `SUPER_ADMIN` capability; regular admins cannot mutate those accounts.
 - Users can have multiple capabilities; page visibility follows `activeRole` and role switching.
 - Transport access is at `/transporte`; returning families use
-  `/transporte/mis-reservas`. Registration APIs remain closed unless
-  `TRANSPORT_REGISTRATION_ENABLED=true`; keep it false until RLS checks and
-  route isolation pass in staging. Transport-only accounts can use only
-  transport and authentication routes, and transport APIs scope children and
-  trips to the signed-in account. The family schedule API includes destinations
-  only for groups assigned to children accessible to that account. The staff
+  `/transporte/mis-reservas`. New families create accounts at `/register` and
+  use the same email and password as the rest of Hualas; `returnTo` sends them
+  back to transport after registration. `/api/transporte/register` is retired
+  and cannot create a separate transport account. Existing transport-only
+  accounts can use only transport and authentication routes, and transport
+  APIs scope children and trips to the signed-in account. The family schedule
+  API includes destinations only for groups assigned to children accessible to
+  that account. The staff
   panel and its API require an active ADMIN profile or an active PROFESSOR
   profile with a transport grant; changing to MEMBER removes staff access even
   if the account also has professor capability.
@@ -266,8 +269,10 @@ Database integrity notes:
   RLS on all 55 public tables, no SELECT grants for Data API roles, and a deny
   policy on every table; both SQL lock-down checks passed. New public tables must
   receive RLS and the restrictive deny policy in their creation or follow-up
-  migration. Keep `TRANSPORT_REGISTRATION_ENABLED=false` until transport smoke
-  checks are complete.
+  migration. `TRANSPORT_REGISTRATION_ENABLED` gates transport family schedule,
+  child, contact, and reservation APIs; keep it enabled only when the current
+  production transport access checks pass. It no longer controls account
+  creation, which uses the standard Hualas registration route.
 
 ## Payment Rules
 
