@@ -8,6 +8,7 @@ import {
   getTransportPermissions,
 } from '@/lib/transport/access';
 import { isValidTransportWeek } from '@/lib/transport/schedule';
+import { getFullWeekChildIds } from '@/lib/transport/pricing';
 import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
 
 const weekSchema = z.object({
@@ -16,8 +17,8 @@ const weekSchema = z.object({
   name: z.string().trim().min(1).max(100),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime(),
-  dailyPrice: z.number().int().min(0),
-  fourDayPrice: z.number().int().min(0),
+  dailyPrice: z.literal(8000),
+  fourDayPrice: z.literal(25000),
   capacity: z.union([z.literal(15), z.literal(19)]).optional(),
   isPublished: z.boolean(),
   days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(4),
@@ -168,6 +169,7 @@ export async function GET() {
                       where: { reservation: { status: 'ACTIVE' } },
                       select: {
                         id: true,
+                        serviceDayId: true,
                         direction: true,
                         ...(permissions.managePayments ? { price: true } : {}),
                         ...(permissions.manageAttendance
@@ -704,22 +706,40 @@ export async function POST(request: Request) {
       : null;
     if (data.serviceDayId && !day)
       return NextResponse.json({ error: 'invalid_day' }, { status: 400 });
-    const familyLegs = await prisma.transportReservationLeg.findMany({
-      where: {
-        reservation: { userId: data.familyUserId, status: 'ACTIVE' },
-        serviceDay: {
-          weekId: data.weekId,
-          ...(day ? { id: day.id } : { hasService: true }),
+    const [serviceDays, allFamilyLegs] = await Promise.all([
+      prisma.transportServiceDay.findMany({
+        where: { weekId: data.weekId, hasService: true },
+        select: { id: true },
+      }),
+      prisma.transportReservationLeg.findMany({
+        where: {
+          reservation: { userId: data.familyUserId, status: 'ACTIVE' },
+          serviceDay: { weekId: data.weekId, hasService: true },
         },
-      },
-      select: {
-        id: true,
-        price: true,
-        paymentParts: {
-          select: { paymentId: true, amount: true },
+        select: {
+          id: true,
+          serviceDayId: true,
+          price: true,
+          reservation: { select: { childId: true } },
+          paymentParts: {
+            select: { paymentId: true, amount: true },
+          },
         },
-      },
-    });
+      }),
+    ]);
+    const fullWeekChildIds = getFullWeekChildIds(
+      serviceDays.map((item: any) => item.id),
+      allFamilyLegs.map((leg: any) => ({
+        childId: leg.reservation.childId,
+        serviceDayId: leg.serviceDayId,
+      }))
+    );
+    const familyLegs = allFamilyLegs.filter((leg: any) =>
+      day
+        ? !fullWeekChildIds.has(leg.reservation.childId) &&
+          leg.serviceDayId === day.id
+        : fullWeekChildIds.has(leg.reservation.childId)
+    );
     if (!familyLegs.length)
       return NextResponse.json(
         { error: 'no_family_reservations' },
@@ -753,6 +773,15 @@ export async function POST(request: Request) {
     );
     if (!amount)
       return NextResponse.json({ error: 'nothing_to_pay' }, { status: 409 });
+    const fixedFare = day ? 8000 : 25000;
+    const expectedAmount =
+      new Set(familyLegs.map((leg: any) => leg.reservation.childId)).size *
+      fixedFare;
+    if (amount !== expectedAmount)
+      return NextResponse.json(
+        { error: 'fixed_fare_requires_full_payment' },
+        { status: 409 }
+      );
     await prisma.transportPayment.create({
       data: {
         amount,

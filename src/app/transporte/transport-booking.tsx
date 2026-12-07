@@ -401,7 +401,8 @@ export default function TransportBooking() {
           <p className="mt-1 text-sm text-muted-foreground">
             Lunes a jueves · salida 9:00 · vuelta 13:40.
             <br />
-            Valor: $8.000 por día · $25.000 por semana.
+            Valor por chica/o: $8.000 por día · $25.000 por semana completa
+            (pago único).
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Cuenta: {session.user?.email}
@@ -784,9 +785,9 @@ export default function TransportBooking() {
               estimado ${estimatedTotal.toLocaleString('es-AR')}
             </p>
             <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              Cada día cuesta $8.000 por chico, ya sea solo ida, solo vuelta o
-              ida y vuelta. Si reservás los cuatro días, el total semanal es
-              $25.000. El pago se hace en el lugar.
+              Cada día cuesta $8.000 por chica/o, sea solo ida, solo vuelta o
+              ida y vuelta. Los cuatro días cuestan $25.000 por chica/o y se
+              pagan juntos en un único pago. El pago se hace en el lugar.
             </p>
             <Button
               disabled={

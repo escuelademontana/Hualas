@@ -6,6 +6,24 @@ export type PriceDay = {
   periodId?: string;
 };
 
+export function getFullWeekChildIds(
+  serviceDayIds: string[],
+  trips: Array<{ childId: string; serviceDayId: string }>
+) {
+  if (serviceDayIds.length !== 4) return new Set<string>();
+  const bookedDaysByChild = new Map<string, Set<string>>();
+  for (const trip of trips) {
+    const days = bookedDaysByChild.get(trip.childId) ?? new Set<string>();
+    days.add(trip.serviceDayId);
+    bookedDaysByChild.set(trip.childId, days);
+  }
+  return new Set(
+    Array.from(bookedDaysByChild.entries())
+      .filter(([, days]) => serviceDayIds.every((id) => days.has(id)))
+      .map(([childId]) => childId)
+  );
+}
+
 export function priceSelectedDays(
   days: PriceDay[],
   directionsByDay: Map<string, number>

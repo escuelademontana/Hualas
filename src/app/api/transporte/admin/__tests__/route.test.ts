@@ -10,7 +10,7 @@ import {
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     transportWeek: { findMany: jest.fn() },
-    transportServiceDay: { findFirst: jest.fn() },
+    transportServiceDay: { findFirst: jest.fn(), findMany: jest.fn() },
     transportReservationLeg: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -41,6 +41,7 @@ describe('/api/transporte/admin scoped access', () => {
     jest.clearAllMocks();
     (prisma.dbAuditLog.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.dbAuditLog.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.transportServiceDay.findMany as jest.Mock).mockResolvedValue([]);
     (getTransportUser as jest.Mock).mockResolvedValue({
       session: { user: { id: 'professor-1', activeRole: 'PROFESSOR' } },
       user: { id: 'professor-1' },
@@ -318,8 +319,20 @@ describe('/api/transporte/admin scoped access', () => {
       id: 'day-1',
     });
     (prisma.transportReservationLeg.findMany as jest.Mock).mockResolvedValue([
-      { id: 'leg-a', price: 8000, paymentParts: [] },
-      { id: 'leg-b', price: 8000, paymentParts: [] },
+      {
+        id: 'leg-a',
+        price: 8000,
+        serviceDayId: 'day-1',
+        reservation: { childId: 'child-a' },
+        paymentParts: [],
+      },
+      {
+        id: 'leg-b',
+        price: 8000,
+        serviceDayId: 'day-1',
+        reservation: { childId: 'child-b' },
+        paymentParts: [],
+      },
     ]);
     (prisma.transportPayment.create as jest.Mock).mockResolvedValue({});
 
@@ -370,6 +383,8 @@ describe('/api/transporte/admin scoped access', () => {
       {
         id: 'leg-1',
         price: 8000,
+        serviceDayId: 'day-1',
+        reservation: { childId: 'child-1' },
         paymentParts: [{ paymentId: 'voided-payment', amount: 8000 }],
       },
     ]);
@@ -401,6 +416,57 @@ describe('/api/transporte/admin scoped access', () => {
         }),
       })
     );
+  });
+
+  it('records a weekly fare as one payment and excludes daily bookings', async () => {
+    (prisma.transportServiceDay.findMany as jest.Mock).mockResolvedValue(
+      ['mon', 'tue', 'wed', 'thu'].map((id) => ({ id }))
+    );
+    (prisma.transportReservationLeg.findMany as jest.Mock).mockResolvedValue([
+      ...['mon', 'tue', 'wed', 'thu'].map((serviceDayId, index) => ({
+        id: `weekly-${index}`,
+        serviceDayId,
+        price: 6250,
+        reservation: { childId: 'weekly-child' },
+        paymentParts: [],
+      })),
+      {
+        id: 'daily-child-monday',
+        serviceDayId: 'mon',
+        price: 8000,
+        reservation: { childId: 'daily-child' },
+        paymentParts: [],
+      },
+    ]);
+    (prisma.transportPayment.create as jest.Mock).mockResolvedValue({});
+
+    const response = await POST(
+      new Request('http://localhost/api/transporte/admin', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'paymentForFamily',
+          familyUserId: 'adult-1',
+          weekId: 'week-1',
+          method: 'CASH',
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ ok: true, amount: 25000 });
+    expect(prisma.transportPayment.create).toHaveBeenCalledTimes(1);
+    expect(prisma.transportPayment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        amount: 25000,
+        parts: {
+          create: ['mon', 'tue', 'wed', 'thu'].map((_, index) => ({
+            legId: `weekly-${index}`,
+            amount: 6250,
+          })),
+        },
+      }),
+    });
   });
 
   it('reverses a mistaken family payment while retaining its audit record', async () => {

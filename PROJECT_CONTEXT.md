@@ -192,8 +192,11 @@ Database integrity notes:
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Families can select all
   four service days for a child at once or select a round trip, outbound-only,
-  or return-only for each day. Each day costs $8,000 regardless of direction;
-  reserving all four days costs $25,000 even with only one direction per day.
+  or return-only for each day. The fare is fixed at $8,000 per child per day,
+  regardless of direction, or $25,000 per child for all four service days as
+  one weekly payment. The weekly fare is never presented or collected as daily
+  installments; daily and full-week bookings are collected separately for each
+  child in a family account.
   The booking screen shows only the destination for each
   child's assigned group. Its family summary keeps the adult contact details
   and each child's name/group visible, with edits opened only from “Editar
@@ -202,9 +205,9 @@ Database integrity notes:
   return, $8,000 per day, and $25,000 per week. The add-child form stays closed
   until a family opens it with the “Agregar hija/o” button and closes after a
   successful save.
-  `/transporte/mis-reservas` shows teacher attendance as present or awaiting
-  confirmation and each leg's payment as paid, partially paid, or pending,
-  based on staff-recorded attendance and payment parts.
+  `/transporte/mis-reservas` groups fares by day or full week, does not expose
+  per-leg payment allocations, and shows attendance plus paid/pending status.
+  Full-week families see a single $25,000 charge per child for the four days.
 - `/transporte/admin` lets active ADMINs configure schedules, service days,
   prices, and group/day destinations. Trafics are calculated automatically from
   daily reservations using 15 or 19 seats per vehicle. `/admin/transport-admins` lets
@@ -216,9 +219,11 @@ Database integrity notes:
   fares, and payment status, without guardian contact data. In
   `/transporte/admin`, staff expand a service day to see all enrolled children
   grouped by the adult account that booked them. Staff mark boarding per
-  direction and can record one daily or weekly payment for all active trips
-  under that family account using Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or
-  cash. Undoing a mistaken payment keeps the original payment and writes a
+  direction and can record daily charges of $8,000 per child or one weekly
+  charge of $25,000 per full-week child under that family account, using
+  Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or cash. Weekly bookings are excluded
+  from daily payment actions, and partial-week bookings are excluded from the
+  weekly action. Undoing a mistaken payment keeps the original payment and writes a
   `void_payment` event to `DbAuditLog`; balances and reports ignore reversed
   payments. Historical EFT payments remain readable. The day accordion also
   contains the close-trip manifest, grouped by transport group, destination,

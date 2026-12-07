@@ -8,6 +8,7 @@ import {
   getCycle2027GroupLabel,
 } from '@/lib/cycle-2027-groups';
 import { getTransportFleetPlan } from '@/lib/transport/fleet';
+import { getFullWeekChildIds } from '@/lib/transport/pricing';
 
 const getFamilyId = (trip: any) =>
   trip.reservation.userId ??
@@ -32,8 +33,6 @@ function groupTripsByFamily(trips: any[]) {
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
   const [message, setMessage] = useState('');
-  const [dailyPrice, setDailyPrice] = useState(8000);
-  const [fourDayPrice, setFourDayPrice] = useState(25000);
   const [weekName, setWeekName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -72,7 +71,9 @@ export default function TransportAdminPanel() {
     setMessage(
       response.ok
         ? 'Cambios guardados.'
-        : 'No se pudo guardar. Revisá los datos y probá otra vez.'
+        : result.error === 'fixed_fare_requires_full_payment'
+          ? 'Hay un pago anterior incompleto. Deshacelo antes de registrar la tarifa completa.'
+          : 'No se pudo guardar. Revisá los datos y probá otra vez.'
     );
     if (response.ok) await refresh();
     setSavingAction('');
@@ -98,8 +99,8 @@ export default function TransportAdminPanel() {
       name: weekName,
       startsAt: new Date(`${start}T00:00:00`).toISOString(),
       endsAt: new Date(`${end}T23:59:59`).toISOString(),
-      dailyPrice,
-      fourDayPrice,
+      dailyPrice: 8000,
+      fourDayPrice: 25000,
       isPublished: true,
       days: serviceDays,
     });
@@ -110,8 +111,6 @@ export default function TransportAdminPanel() {
     setWeekName(week.name);
     setStart(week.startsAt.slice(0, 10));
     setEnd(week.endsAt.slice(0, 10));
-    setDailyPrice(week.dailyPrice);
-    setFourDayPrice(week.fourDayPrice);
     setDays(
       week.days
         .filter((day: any) => day.hasService)
@@ -134,17 +133,13 @@ export default function TransportAdminPanel() {
     });
   };
 
-  const outstandingFor = (trips: any[]) =>
+  const paidFor = (trips: any[]) =>
     trips.reduce(
       (total, trip) =>
         total +
-        Math.max(
-          0,
-          (trip.price ?? 0) -
-            (trip.paymentParts ?? []).reduce(
-              (sum: number, part: any) => sum + part.amount,
-              0
-            )
+        (trip.paymentParts ?? []).reduce(
+          (sum: number, part: any) => sum + part.amount,
+          0
         ),
       0
     );
@@ -229,32 +224,17 @@ export default function TransportAdminPanel() {
                 onChange={(e) => setDays(e.target.value)}
               />
             </label>
-            <label className="text-sm">
-              Precio por día
-              <input
-                className="mt-1 block rounded border p-2"
-                type="number"
-                min="0"
-                value={dailyPrice}
-                onChange={(e) => setDailyPrice(Number(e.target.value))}
-              />
-            </label>
-            <label className="text-sm">
-              Precio semanal (lunes a jueves)
-              <input
-                className="mt-1 block rounded border p-2"
-                type="number"
-                min="0"
-                value={fourDayPrice}
-                onChange={(e) => setFourDayPrice(Number(e.target.value))}
-              />
-            </label>
+            <p className="self-end pb-2 text-sm">
+              Valores fijos: $8.000 por día y $25.000 por semana completa (pago
+              único por chica/o).
+            </p>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Valores iniciales: $8.000 por día y $25.000 por la semana completa.
-            Cada semana se programa de lunes a jueves y la salida es a las 9:00.
-            La flota de trafics de 15 o 19 asientos se calcula según las
-            inscripciones.
+            Cada día cuesta $8.000 por chica/o, ida, vuelta o ida y vuelta. Los
+            cuatro días cuestan $25.000 por chica/o y se cobran juntos en un
+            único pago. Cada semana se programa de lunes a jueves y la salida es
+            a las 9:00. La flota de trafics de 15 o 19 asientos se calcula según
+            las inscripciones.
           </p>
           <Button className="mt-4" onClick={saveWeek}>
             {editingWeekId ? 'Guardar cambios' : 'Guardar y publicar semana'}
@@ -369,18 +349,53 @@ export default function TransportAdminPanel() {
                                       getFamilyId(trip) === family.id
                                   )
                               );
-                              const dueToday = outstandingFor(family.trips);
-                              const paidToday = family.trips.reduce(
-                                (sum: number, trip: any) =>
-                                  sum +
-                                  (trip.paymentParts ?? []).reduce(
-                                    (parts: number, part: any) =>
-                                      parts + part.amount,
-                                    0
-                                  ),
-                                0
+                              const fullWeekChildIds = getFullWeekChildIds(
+                                week.days
+                                  .filter(
+                                    (serviceDay: any) => serviceDay.hasService
+                                  )
+                                  .map((serviceDay: any) => serviceDay.id),
+                                familyWeekTrips.map((trip: any) => ({
+                                  childId: trip.reservation.child.id,
+                                  serviceDayId: trip.serviceDayId,
+                                }))
                               );
-                              const dueWeek = outstandingFor(familyWeekTrips);
+                              const dailyFamilyTrips = family.trips.filter(
+                                (trip: any) =>
+                                  !fullWeekChildIds.has(
+                                    trip.reservation.child.id
+                                  )
+                              );
+                              const weeklyFamilyTrips = familyWeekTrips.filter(
+                                (trip: any) =>
+                                  fullWeekChildIds.has(
+                                    trip.reservation.child.id
+                                  )
+                              );
+                              const dailyDueChildCount = Array.from(
+                                new Set(
+                                  dailyFamilyTrips.map(
+                                    (trip: any) => trip.reservation.child.id
+                                  )
+                                )
+                              ).filter((childId) => {
+                                const childTrips = dailyFamilyTrips.filter(
+                                  (trip: any) =>
+                                    trip.reservation.child.id === childId
+                                );
+                                return paidFor(childTrips) < 8000;
+                              }).length;
+                              const weeklyDueChildCount = Array.from(
+                                fullWeekChildIds
+                              ).filter((childId) => {
+                                const childTrips = weeklyFamilyTrips.filter(
+                                  (trip: any) =>
+                                    trip.reservation.child.id === childId
+                                );
+                                return paidFor(childTrips) < 25000;
+                              }).length;
+                              const dueToday = dailyDueChildCount * 8000;
+                              const dueWeek = weeklyDueChildCount * 25000;
                               const paymentRecords = new Map<
                                 string,
                                 {
@@ -407,6 +422,19 @@ export default function TransportAdminPanel() {
                                   }
                                 }
                               }
+                              const paidToday = Array.from(
+                                paymentRecords.values()
+                              )
+                                .filter(
+                                  (record: any) =>
+                                    record.days.size === 1 &&
+                                    record.days.has(day.id)
+                                )
+                                .reduce(
+                                  (sum, record: any) =>
+                                    sum + record.payment.amount,
+                                  0
+                                );
                               const paymentsToUndo = Array.from(
                                 paymentRecords.values()
                               ).filter((record: any) => {
@@ -464,7 +492,7 @@ export default function TransportAdminPanel() {
                                       <p className="text-xs text-muted-foreground">
                                         Hoy:{' '}
                                         {paidToday
-                                          ? `pagó $${paidToday.toLocaleString('es-AR')}`
+                                          ? 'pago registrado'
                                           : 'sin pagos'}
                                         {dueToday
                                           ? ` · debe $${dueToday.toLocaleString('es-AR')}`
@@ -542,7 +570,7 @@ export default function TransportAdminPanel() {
                                   {data.permissions?.managePayments && (
                                     <div className="mt-3 space-y-2">
                                       <p className="text-sm">
-                                        Semana:{' '}
+                                        Semana · pago único:{' '}
                                         {dueWeek
                                           ? `debe $${dueWeek.toLocaleString('es-AR')}`
                                           : 'al día'}
@@ -562,7 +590,7 @@ export default function TransportAdminPanel() {
                                             )
                                           }
                                         >
-                                          Pago de hoy MP · $
+                                          Pago del día MP · $
                                           {dueToday.toLocaleString('es-AR')}
                                         </Button>
                                         <Button
@@ -580,7 +608,7 @@ export default function TransportAdminPanel() {
                                             )
                                           }
                                         >
-                                          Pago de hoy efectivo · $
+                                          Pago del día efectivo · $
                                           {dueToday.toLocaleString('es-AR')}
                                         </Button>
                                         {isFirstFamilyDay && (

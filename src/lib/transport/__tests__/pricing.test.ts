@@ -1,6 +1,23 @@
-import { priceSelectedDays } from '../pricing';
+import { getFullWeekChildIds, priceSelectedDays } from '../pricing';
 
 describe('transport pricing', () => {
+  it('identifies a full week per child, regardless of travel direction', () => {
+    expect(
+      getFullWeekChildIds(
+        ['mon', 'tue', 'wed', 'thu'],
+        [
+          { childId: 'weekly', serviceDayId: 'mon' },
+          { childId: 'weekly', serviceDayId: 'mon' },
+          { childId: 'weekly', serviceDayId: 'tue' },
+          { childId: 'weekly', serviceDayId: 'wed' },
+          { childId: 'weekly', serviceDayId: 'thu' },
+          { childId: 'partial', serviceDayId: 'mon' },
+          { childId: 'partial', serviceDayId: 'tue' },
+        ]
+      )
+    ).toEqual(new Set(['weekly']));
+  });
+
   it('charges the same daily fare for one direction or a round trip', () => {
     const priced = priceSelectedDays(
       [
@@ -22,11 +39,14 @@ describe('transport pricing', () => {
         ['tuesday', 1],
       ])
     );
-    expect(priced).toEqual([
-      { serviceDayId: 'monday', price: 4000 },
-      { serviceDayId: 'monday', price: 4000 },
-      { serviceDayId: 'tuesday', price: 8000 },
-    ]);
+    expect(
+      priced
+        .filter((item) => item.serviceDayId === 'monday')
+        .reduce((sum, item) => sum + item.price, 0)
+    ).toBe(8000);
+    expect(priced.find((item) => item.serviceDayId === 'tuesday')?.price).toBe(
+      8000
+    );
   });
 
   it('applies the configured four-day price to four round trips', () => {

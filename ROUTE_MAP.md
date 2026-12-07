@@ -38,8 +38,9 @@ route, update this file in the same change.
     group is suggested by date and changing it requires a confirmation dialog.
     They can reserve an entire four-day week or select ida y vuelta, solo ida,
     or solo vuelta per child/day. The booking screen shows only destinations
-    for their children's assigned groups. The daily fare is the same for one
-    or both directions, with a $25,000 price for one trip on all four days.
+    for their children's assigned groups. The fixed fare is $8,000 per child
+    per day for either direction or both; all four days cost $25,000 per child
+    as one payment, with no daily installments of the weekly price.
     The page introduction states the Monday–Thursday schedule, 9:00 departure,
     13:40 return, and both prices. The adult contact and each child's
     name/group appear as saved summaries with an “Editar info” action; the
@@ -48,18 +49,20 @@ route, update this file in the same change.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
-  - Own reservations, teacher attendance, and per-leg paid/partial/pending
-    payment status; families can remove a future unpaid leg or round trip
-    until the 12-hour departure cutoff.
+  - Own reservations, attendance, and paid/pending status summarized by day or
+    full week; it does not show internal per-leg payment allocations. Families
+    can remove a future unpaid leg or round trip until the 12-hour cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
-  - Active ADMINs manage weeks, prices, destinations, passengers, attendance,
+  - Active ADMINs manage weeks, fixed prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
     operation controls and data allowed by their attendance/payment scopes.
     Group labels show only the animal name. The panel calculates 15/19-seat
     van requirements from each day's bookings. Attendance/payment staff expand
     a service day to see all enrolled children grouped by the adult account;
-    they can mark boarding by direction, record a family's daily or weekly
-    payment by Mercado Pago or cash, and reverse a mistaken payment. Reversals
+    they can mark boarding by direction, record daily charges of $8,000 per
+    child or one $25,000 payment per child's full four-day week by Mercado Pago
+    or cash, and reverse a mistaken payment. Weekly bookings are excluded from
+    daily payment actions. Reversals
     are retained in `DbAuditLog`. The same day view contains the close-trip
     manifest grouped by transport group, destination, participant, and boarded
     direction. The report link is visible only to active ADMINs.
