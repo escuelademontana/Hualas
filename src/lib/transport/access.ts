@@ -2,7 +2,11 @@ import { getServerSession } from 'next-auth';
 import type { Session } from 'next-auth';
 import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
-import { hasAdminCapability, isActiveAdmin } from '@/lib/roles';
+import {
+  hasAdminCapability,
+  isActiveAdmin,
+  isActiveProfessor,
+} from '@/lib/roles';
 
 export type TransportPermissions = {
   manageSchedule: boolean;
@@ -46,7 +50,8 @@ export async function getTransportPermissions(
 ): Promise<TransportPermissions> {
   if (hasAdminCapability(session) && isActiveAdmin(session))
     return FULL_TRANSPORT_PERMISSIONS;
-  if (session?.user?.id !== userId) return NO_TRANSPORT_PERMISSIONS;
+  if (session?.user?.id !== userId || !isActiveProfessor(session))
+    return NO_TRANSPORT_PERMISSIONS;
   const grant = await prisma.transportAdminGrant.findFirst({
     where: { userId, revokedAt: null },
     select: {

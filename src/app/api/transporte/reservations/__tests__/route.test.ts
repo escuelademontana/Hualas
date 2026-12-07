@@ -90,7 +90,7 @@ describe('POST /api/transporte/reservations', () => {
           {
             id: 'day-1',
             weekId: 'week-1',
-            date: new Date('2026-12-07T00:00:00.000Z'),
+            date: new Date('2027-01-04T00:00:00.000Z'),
             dailyPrice: null,
             capacity: null,
             week: { dailyPrice: 8000, fourDayPrice: 25000, capacity: 15 },
@@ -192,7 +192,7 @@ describe('POST /api/transporte/reservations', () => {
           {
             id: 'day-1',
             weekId: 'week-1',
-            date: new Date('2026-12-07T00:00:00.000Z'),
+            date: new Date('2027-01-04T00:00:00.000Z'),
             dailyPrice: null,
             capacity: null,
             week: { dailyPrice: 8000, fourDayPrice: 25000, capacity: 15 },

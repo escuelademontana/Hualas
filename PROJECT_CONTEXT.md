@@ -178,7 +178,11 @@ Database integrity notes:
   `TRANSPORT_REGISTRATION_ENABLED=true`; keep it false until RLS checks and
   route isolation pass in staging. Transport-only accounts can use only
   transport and authentication routes, and transport APIs scope children and
-  trips to the signed-in account.
+  trips to the signed-in account. The family schedule API includes destinations
+  only for groups assigned to children accessible to that account. The staff
+  panel and its API require an active ADMIN profile or an active PROFESSOR
+  profile with a transport grant; changing to MEMBER removes staff access even
+  if the account also has professor capability.
   Families enter each child's name, surname, and birth date once. The 2027
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Families can select all

@@ -234,7 +234,8 @@ Methods below come from the current `route.ts` exports.
   - Saves only the signed-in user's contact phone.
 - `GET` `/api/transporte/schedule` -> `src/app/api/transporte/schedule/route.ts`
   - Publishes Monday–Thursday service days with 9:00 departure and the
-    12-hour booking deadline.
+    12-hour booking deadline. Weekly and day destinations are filtered to
+    transport groups of children accessible to the signed-in family account.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
   - Lists own trips and transactionally adds individual outbound and/or return
     legs, with family ownership, group, deadline, and capacity checks. A single
@@ -509,8 +510,10 @@ Native iPhone and Android clients use bearer-token auth through these
   Mobile login and bearer-session validation also reject transport-only users.
   Transport grants are independent from global `ADMIN`.
 - In `/transporte/admin`, professors need explicit `TransportAdminGrant`
-  permissions. Each action is checked separately, and GET selects only the
-  passenger, attendance, and payment fields required by those permissions.
+  permissions and must be using the active `PROFESSOR` profile. Active
+  `ADMIN` has full access. Each action is checked separately, and GET selects
+  only the passenger, attendance, and payment fields required by those
+  permissions. A member profile cannot reuse a professor's transport grant.
 
 ## Maintenance
 
