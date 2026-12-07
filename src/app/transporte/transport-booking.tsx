@@ -44,6 +44,9 @@ export default function TransportBooking() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [showChildForm, setShowChildForm] = useState(false);
+  const [editingChildId, setEditingChildId] = useState<string | null>(null);
+  const [editingContact, setEditingContact] = useState(false);
+  const [savedPhone, setSavedPhone] = useState('');
   const [account, setAccount] = useState({
     name: '',
     email: '',
@@ -77,6 +80,11 @@ export default function TransportBooking() {
           email: data.adult.email ?? '',
           phone: data.adult.phone ?? '',
         }));
+      if (data.adult) {
+        const phone = data.adult.phone ?? '';
+        setSavedPhone(phone);
+        setEditingContact(phone.trim().length < 6);
+      }
     }
     if (scheduleRes.ok) {
       const data = await scheduleRes.json();
@@ -215,6 +223,7 @@ export default function TransportBooking() {
       return next;
     });
     setMessage('Grupo actualizado.');
+    setEditingChildId(null);
     await refresh();
   };
 
@@ -224,11 +233,13 @@ export default function TransportBooking() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone: account.phone }),
     });
-    setMessage(
-      response.ok
-        ? 'Teléfono de contacto guardado.'
-        : 'Ingresá un teléfono de contacto válido.'
-    );
+    if (response.ok) {
+      setSavedPhone(account.phone);
+      setEditingContact(false);
+      setMessage('Teléfono de contacto guardado.');
+    } else {
+      setMessage('Ingresá un teléfono de contacto válido.');
+    }
   };
 
   const setTripDirections = (
@@ -458,8 +469,9 @@ export default function TransportBooking() {
         <div>
           <h1 className="text-3xl font-bold">Transporte de verano</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Servicio de lunes a jueves con salida a las 9:00. $8.000 por día o
-            $25.000 por la semana completa.
+            Lunes a jueves · salida 9:00 · vuelta 13:40.
+            <br />
+            Valor: $8.000 por día · $25.000 por semana.
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Cuenta: {session.user?.email}
@@ -471,73 +483,130 @@ export default function TransportBooking() {
       </div>
       <section className="mt-8 rounded-xl border p-5">
         <h2 className="text-xl font-semibold">Adulto responsable</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {account.name} · {account.email}
-        </p>
-        <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]">
-          <input
-            className="w-full min-w-0 rounded border p-2"
-            type="tel"
-            aria-label="Teléfono de contacto"
-            placeholder="Teléfono de contacto"
-            value={account.phone}
-            onChange={(e) => setAccount({ ...account, phone: e.target.value })}
-          />
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={savePhone}
-          >
-            Guardar teléfono
-          </Button>
+        <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+          <p>{account.name || 'Adulto responsable'}</p>
+          <p>{account.email}</p>
+          {savedPhone && !editingContact && <p>Teléfono: {savedPhone}</p>}
         </div>
+        {editingContact ? (
+          <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <input
+              className="w-full min-w-0 rounded border p-2"
+              type="tel"
+              aria-label="Teléfono de contacto"
+              placeholder="Teléfono de contacto"
+              value={account.phone}
+              onChange={(e) =>
+                setAccount({ ...account, phone: e.target.value })
+              }
+            />
+            <Button className="w-full sm:w-auto" onClick={savePhone}>
+              Guardar teléfono
+            </Button>
+            {savedPhone && (
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={() => {
+                  setAccount({ ...account, phone: savedPhone });
+                  setEditingContact(false);
+                }}
+              >
+                Cancelar
+              </Button>
+            )}
+          </div>
+        ) : (
+          <Button
+            className="mt-3"
+            variant="outline"
+            onClick={() => setEditingContact(true)}
+          >
+            Editar info
+          </Button>
+        )}
       </section>
       <section className="mt-8 rounded-xl border p-5">
-        <h2 className="text-xl font-semibold">Chicos de tu cuenta</h2>
+        <h2 className="text-xl font-semibold">Hijas/os</h2>
         {children.length ? (
           <ul className="mt-3 space-y-2">
             {children.map((child) => (
-              <li
-                key={child.id}
-                className="grid gap-2 rounded border p-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,2fr)_auto] sm:items-center"
-              >
-                <span>
-                  {child.name} {child.lastName}
-                </span>
-                <Cycle2027GroupField
-                  birthDate={child.birthDate?.slice(0, 10) ?? ''}
-                  value={
-                    groups[child.id] ??
+              <li key={child.id} className="rounded border p-3">
+                <p className="font-medium">
+                  {child.name} {child.lastName} ·{' '}
+                  {getCycle2027GroupLabel(
                     child.cycle2027Group ??
-                    child.transportGroup ??
-                    suggestCycle2027Group(child.birthDate)
-                  }
-                  manual={child.cycle2027GroupManual ?? false}
-                  onChange={(group, _manual, confirmed) => {
-                    setGroups((current) => ({
-                      ...current,
-                      [child.id]: group ?? '',
-                    }));
-                    setGroupConfirmations((current) => ({
-                      ...current,
-                      [child.id]: confirmed,
-                    }));
-                  }}
-                />
-                <Button
-                  variant="outline"
-                  disabled={
-                    !(
-                      groups[child.id] ??
-                      child.cycle2027Group ??
                       child.transportGroup ??
-                      suggestCycle2027Group(child.birthDate)
-                    )
-                  }
-                  onClick={() => saveChildGroup(child)}
-                >
-                  Guardar grupo
-                </Button>
+                      suggestCycle2027Group(child.birthDate) ??
+                      ''
+                  ) || 'Grupo pendiente'}
+                </p>
+                {editingChildId === child.id ? (
+                  <div className="mt-3 grid gap-2 sm:max-w-xl">
+                    <Cycle2027GroupField
+                      birthDate={child.birthDate?.slice(0, 10) ?? ''}
+                      value={
+                        groups[child.id] ??
+                        child.cycle2027Group ??
+                        child.transportGroup ??
+                        suggestCycle2027Group(child.birthDate)
+                      }
+                      manual={child.cycle2027GroupManual ?? false}
+                      onChange={(group, _manual, confirmed) => {
+                        setGroups((current) => ({
+                          ...current,
+                          [child.id]: group ?? '',
+                        }));
+                        setGroupConfirmations((current) => ({
+                          ...current,
+                          [child.id]: confirmed,
+                        }));
+                      }}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={
+                          !(
+                            groups[child.id] ??
+                            child.cycle2027Group ??
+                            child.transportGroup ??
+                            suggestCycle2027Group(child.birthDate)
+                          )
+                        }
+                        onClick={() => saveChildGroup(child)}
+                      >
+                        Guardar info
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingChildId(null);
+                          setGroups((current) => {
+                            const next = { ...current };
+                            delete next[child.id];
+                            return next;
+                          });
+                          setGroupConfirmations((current) => {
+                            const next = { ...current };
+                            delete next[child.id];
+                            return next;
+                          });
+                        }}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    className="mt-2 h-auto p-0 text-sm underline"
+                    variant="ghost"
+                    onClick={() => setEditingChildId(child.id)}
+                  >
+                    Editar info
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -668,10 +737,9 @@ export default function TransportBooking() {
                         weekday: 'long',
                         day: 'numeric',
                         month: 'long',
+                        year: 'numeric',
                       }
-                    )}{' '}
-                    · ${Number(day.dailyPrice ?? 8000).toLocaleString('es-AR')}{' '}
-                    por día · salida {day.departureHour}:00
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {day.reservationOpen

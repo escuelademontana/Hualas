@@ -37,6 +37,11 @@ route, update this file in the same change.
     or solo vuelta per child/day. The booking screen shows only destinations
     for their children's assigned groups. The daily fare is the same for one
     or both directions, with a $25,000 price for one trip on all four days.
+    The page introduction states the Monday–Thursday schedule, 9:00 departure,
+    13:40 return, and both prices. The adult contact and each child's
+    name/group appear as saved summaries with an “Editar info” action; the
+    service-day cards show the weekday and full date without repeating the
+    price.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`

@@ -190,8 +190,13 @@ Database integrity notes:
   or return-only for each day. Each day costs $8,000 regardless of direction;
   reserving all four days costs $25,000 even with only one direction per day.
   The booking screen shows only the destination for each
-  child's assigned group. The add-child form stays closed until a family opens
-  it with the “Agregar hija/o” button and closes after a successful save.
+  child's assigned group. Its family summary keeps the adult contact details
+  and each child's name/group visible, with edits opened only from “Editar
+  info”. The day list shows weekday and full date without repeating the daily
+  price; the page introduction states Monday–Thursday, 9:00 departure, 13:40
+  return, $8,000 per day, and $25,000 per week. The add-child form stays closed
+  until a family opens it with the “Agregar hija/o” button and closes after a
+  successful save.
   `/transporte/mis-reservas` shows teacher attendance as present or awaiting
   confirmation and each leg's payment as paid, partially paid, or pending,
   based on staff-recorded attendance and payment parts.
