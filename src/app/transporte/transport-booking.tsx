@@ -270,7 +270,7 @@ export default function TransportBooking() {
     const data = await response.json().catch(() => ({}));
     setMessage(
       response.ok
-        ? 'La reserva quedó guardada.'
+        ? 'La reserva quedó guardada. Ya aparece en Mis reservas.'
         : data.error === 'child_group_required'
           ? 'Elegí uno de los grupos del ciclo 2027 para cada chico antes de reservar.'
           : data.error === 'capacity_full'

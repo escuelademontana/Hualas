@@ -47,7 +47,18 @@ export async function GET() {
       },
       legs: {
         include: {
-          serviceDay: { include: { week: true } },
+          serviceDay: {
+            include: {
+              week: {
+                include: {
+                  days: {
+                    where: { hasService: true },
+                    select: { id: true },
+                  },
+                },
+              },
+            },
+          },
           paymentParts: {
             include: {
               payment: {
@@ -60,6 +71,35 @@ export async function GET() {
     },
     orderBy: { createdAt: 'desc' },
   });
+  const paymentIds = Array.from(
+    new Set(
+      reservations.flatMap((reservation: any) =>
+        reservation.legs.flatMap((leg: any) =>
+          leg.paymentParts.map((part: any) => part.paymentId)
+        )
+      )
+    )
+  );
+  const voidedPayments = paymentIds.length
+    ? await prisma.dbAuditLog.findMany({
+        where: {
+          model: 'TransportPayment',
+          action: 'void_payment',
+          recordId: { in: paymentIds },
+        },
+        select: { recordId: true },
+      })
+    : [];
+  const voidedPaymentIds = new Set(
+    voidedPayments.map((record: any) => record.recordId)
+  );
+  for (const reservation of reservations as any[]) {
+    for (const leg of reservation.legs) {
+      leg.paymentParts = leg.paymentParts.filter(
+        (part: any) => !voidedPaymentIds.has(part.paymentId)
+      );
+    }
+  }
   return NextResponse.json({ reservations });
 }
 

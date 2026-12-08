@@ -49,9 +49,10 @@ route, update this file in the same change.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
-  - Own reservations, attendance, and paid/pending status summarized by day or
-    full week; it does not show internal per-leg payment allocations. Families
-    can remove a future unpaid leg or round trip until the 12-hour cutoff.
+  - Own reservations split into upcoming and previous trips, with family totals
+    reserved, paid, and pending. Fare status is summarized by day or full week
+    without showing internal per-leg allocations. Families can remove a future
+    unpaid leg or round trip until the 12-hour cutoff.
 - `/transporte/admin` -> `src/app/transporte/admin/page.tsx`
   - Active ADMINs manage weeks, fixed prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
@@ -263,7 +264,10 @@ Methods below come from the current `route.ts` exports.
     12-hour booking deadline. Weekly and day destinations are filtered to
     transport groups of children accessible to the signed-in family account.
 - `GET, POST` `/api/transporte/reservations` -> `src/app/api/transporte/reservations/route.ts`
-  - Lists own trips and transactionally adds individual outbound and/or return
+  - GET lists the signed-in family's active reservations across past and future
+    dates, includes each week’s service-day IDs for the reservation summary, and
+    excludes reversed payments from balances. POST transactionally adds
+    individual outbound and/or return
     legs, with family ownership, group, deadline, and capacity checks. A single
     direction costs the same daily fare as a round trip; each four-day week
     costs $25,000 when every day has at least one selected direction. Family

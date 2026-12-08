@@ -1,9 +1,9 @@
 /** @jest-environment node */
 
 import { getServerSession } from 'next-auth';
-import { POST } from '../route';
+import { GET, POST } from '../route';
 import { getAccessibleChildrenWhere } from '@/lib/family-access';
-import { basePrisma } from '@/lib/prisma';
+import { basePrisma, prisma } from '@/lib/prisma';
 
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ authOptions: {} }));
@@ -20,7 +20,11 @@ jest.mock('@/lib/transport/access', () => ({
   transportRegistrationEnabled: () => true,
 }));
 jest.mock('@/lib/prisma', () => ({
-  prisma: { $transaction: jest.fn() },
+  prisma: {
+    $transaction: jest.fn(),
+    transportReservation: { findMany: jest.fn() },
+    dbAuditLog: { findMany: jest.fn() },
+  },
   basePrisma: { $transaction: jest.fn() },
 }));
 
@@ -296,5 +300,86 @@ describe('POST /api/transporte/reservations', () => {
       error: 'reservation_temporarily_unavailable',
     });
     expect(basePrisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/transporte/reservations', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('returns past and upcoming reservations with week days and excludes voided payments', async () => {
+    const voidedPayment = {
+      paymentId: 'voided-payment',
+      amount: 8000,
+      payment: { amount: 8000, method: 'CASH', createdAt: new Date() },
+    };
+    const validPayment = {
+      paymentId: 'valid-payment',
+      amount: 8000,
+      payment: { amount: 8000, method: 'CASH', createdAt: new Date() },
+    };
+    const reservation = {
+      id: 'reservation-1',
+      child: { id: 'child-a', name: 'Ana', lastName: 'Pérez' },
+      legs: [
+        {
+          id: 'leg-1',
+          serviceDayId: 'day-1',
+          serviceDay: {
+            id: 'day-1',
+            weekId: 'week-1',
+            date: new Date('2027-01-04T00:00:00.000Z'),
+            week: {
+              id: 'week-1',
+              name: 'Semana 1',
+              fourDayPrice: 25000,
+              days: [{ id: 'day-1' }, { id: 'day-2' }],
+            },
+          },
+          paymentParts: [voidedPayment, validPayment],
+        },
+      ],
+    };
+    (prisma.transportReservation.findMany as jest.Mock).mockResolvedValue([
+      reservation,
+    ]);
+    (prisma.dbAuditLog.findMany as jest.Mock).mockResolvedValue([
+      { recordId: 'voided-payment' },
+    ]);
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.reservations[0].legs[0].serviceDay.week.days).toEqual([
+      { id: 'day-1' },
+      { id: 'day-2' },
+    ]);
+    expect(data.reservations[0].legs[0].paymentParts).toHaveLength(1);
+    expect(data.reservations[0].legs[0].paymentParts[0]).toMatchObject({
+      paymentId: 'valid-payment',
+      amount: 8000,
+    });
+    expect(prisma.transportReservation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'family-a', status: 'ACTIVE' },
+        include: expect.objectContaining({
+          legs: expect.objectContaining({
+            include: expect.objectContaining({
+              serviceDay: expect.objectContaining({
+                include: expect.objectContaining({
+                  week: expect.objectContaining({
+                    include: expect.objectContaining({
+                      days: expect.objectContaining({
+                        where: { hasService: true },
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      })
+    );
   });
 });

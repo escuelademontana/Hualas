@@ -207,7 +207,10 @@ Database integrity notes:
   successful save.
   `/transporte/mis-reservas` groups fares by day or full week, does not expose
   per-leg payment allocations, and shows attendance plus paid/pending status.
-  Full-week families see a single $25,000 charge per child for the four days.
+  It lists upcoming and previous trips plus family totals reserved, paid, and
+  pending. Its API returns service days for each week and filters reversed
+  transport payments before calculating family balances. Full-week families
+  see a single $25,000 charge per child for the four days.
 - `/transporte/admin` lets active ADMINs configure schedules, service days,
   prices, and group/day destinations. Trafics are calculated automatically from
   daily reservations using 15 or 19 seats per vehicle. `/admin/transport-admins` lets
