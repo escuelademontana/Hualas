@@ -609,11 +609,20 @@ export default function Navbar() {
               {isMemberRole && (
                 <Link
                   href="/transporte"
-                  className={navLinkClass('/transporte')}
+                  className={cn(
+                    navLinkClass('/transporte'),
+                    'inline-flex items-center gap-2'
+                  )}
                   onClick={() => setMenuOpen(false)}
                   prefetch={true}
                 >
-                  Transporte
+                  <span
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-2xl leading-none"
+                    aria-hidden="true"
+                  >
+                    🚌
+                  </span>
+                  <span>Transporte</span>
                 </Link>
               )}
               {isMemberRole && renderNewsLink(() => setMenuOpen(false))}
