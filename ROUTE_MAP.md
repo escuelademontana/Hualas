@@ -15,7 +15,8 @@ route, update this file in the same change.
 
 - `/` -> `src/app/page.tsx`
   - Public home. Shows public content plus role-aware member/professor context
-    when logged in.
+    when logged in. The member dashboard includes a direct transport booking
+    card.
 - `/android` -> `src/app/android/page.tsx`
   - Android APK download page. Static APK: `public/downloads/hualas-mobile.apk`.
 - `/contact` -> `src/app/contact/page.tsx`
@@ -30,6 +31,7 @@ route, update this file in the same change.
   - Public professor profile.
 - `/transporte` -> `src/app/transporte/page.tsx`
   - Summer transport booking. Families use their standard Hualas account;
+    the member dashboard and navigation menu link to this page.
     unauthenticated families can create one at `/register?returnTo=%2Ftransporte`
     or sign in at `/login?returnTo=%2Ftransporte`. Both flows return them to
     transport after authentication. The retired transport-only signup API does

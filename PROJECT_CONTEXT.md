@@ -184,7 +184,8 @@ Database integrity notes:
   transport and authentication routes, and transport
   APIs scope children and trips to the signed-in account. The family schedule
   API includes destinations only for groups assigned to children accessible to
-  that account. The staff
+  that account. Active MEMBER profiles can open transport from the main family
+  dashboard and the navigation menu. The staff
   panel and its API require an active ADMIN profile or an active PROFESSOR
   profile with a transport grant; changing to MEMBER removes staff access even
   if the account also has professor capability.

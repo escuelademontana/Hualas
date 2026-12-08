@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import {
   ArrowRight,
+  Bus,
   ClipboardList,
   CreditCard,
   Home as HomeIcon,
@@ -349,7 +350,7 @@ export default async function Home() {
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <Link
                 href="/my-activities"
                 className="group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
@@ -406,6 +407,21 @@ export default async function Home() {
                   {memberHomeSummary
                     ? `${memberHomeSummary.childrenCount} hijo/a y ${memberHomeSummary.adultCount} adulto/a responsable.`
                     : 'Cargá y revisá los datos del grupo familiar.'}
+                </p>
+              </Link>
+
+              <Link
+                href="/transporte"
+                className="group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+              >
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Bus className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <h2 className="mt-4 text-xl font-semibold">
+                  Transporte de verano
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Inscribí a tus hijas/os y consultá sus viajes.
                 </p>
               </Link>
             </div>

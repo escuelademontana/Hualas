@@ -276,6 +276,15 @@ export default function Navbar() {
               {isMember ? t.myActivities : t.activities}
             </Link>
           )}
+          {isMemberRole && (
+            <Link
+              href="/transporte"
+              className={navLinkClass('/transporte')}
+              prefetch={true}
+            >
+              Transporte
+            </Link>
+          )}
           {isMemberRole && renderNewsLink()}
           {isProfessor && canAccessTransport && (
             <>
@@ -595,6 +604,16 @@ export default function Navbar() {
                       'h-[38px] w-[38px]'
                     )}
                   {isMember ? t.myActivities : t.activities}
+                </Link>
+              )}
+              {isMemberRole && (
+                <Link
+                  href="/transporte"
+                  className={navLinkClass('/transporte')}
+                  onClick={() => setMenuOpen(false)}
+                  prefetch={true}
+                >
+                  Transporte
                 </Link>
               )}
               {isMemberRole && renderNewsLink(() => setMenuOpen(false))}
