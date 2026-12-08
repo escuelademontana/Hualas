@@ -211,11 +211,14 @@ Database integrity notes:
   pending. Its API returns service days for each week and filters reversed
   transport payments before calculating family balances. Full-week families
   see a single $25,000 charge per child for the four days.
-- `/transporte/admin` lets active ADMINs configure schedules, service days,
-  prices, and group/day destinations. Trafics are calculated automatically from
-  daily reservations using 15 or 19 seats per vehicle. `/admin/transport-admins` lets
-  ADMINs find active professor accounts and grant or revoke separate transport
-  permissions. New grants default to attendance and payment entry; schedule
+- `/transporte/admin` shows transport operation to authorized staff. Active
+  ADMINs have an additional “Permisos” tab there to grant, edit, or revoke staff
+  capabilities; the old `/admin/transport-admins` URL redirects to that tab.
+  ADMINs configure schedules, service days, prices, and group/day destinations.
+  Trafics are calculated automatically from daily reservations using 15 or 19
+  seats per vehicle. The tab lets ADMINs find active professor accounts and
+  grant or revoke separate transport permissions. New grants default to
+  attendance and payment entry; schedule
   and destination permissions start disabled. A teacher's API response only
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
@@ -235,17 +238,17 @@ Database integrity notes:
   by Mercado Pago, cash, and legacy transfer, and outstanding balances grouped
   by booking adult account. Outstanding balances are calculated from active
   reserved legs whether or not the child boarded.
-  Transport reuses `CYCLE_2027_GROUPS`; families see animal-only group labels while the
-  existing canonical group values and date ranges remain stable for stored
-  assignments. Families select from those groups for
-  transport-only children, while linked Hualas children use their assigned
-  cycle group.
+  Transport reuses `CYCLE_2027_GROUPS`; families see animal-only group labels.
+  The 6th grade group is “Choique”; legacy “Caballito del diablo” assignments
+  normalize to that name when displayed or edited. Families select from those
+  groups for transport-only children, while linked Hualas children use their
+  assigned cycle group.
   Service runs Monday through Thursday at 9:00 Argentina time. A day costs
   $8,000 per child for one or both directions; reserving all four days of a
   week costs $25,000. Families can reserve or cancel an unpaid
   leg or round trip until 12 hours before departure. General admins assign or
-  revoke transport admin access at
-  `/admin/transport-admins`; each permission grant, edit, and revocation is
+  revoke transport admin access from the “Permisos” tab at `/transporte/admin`;
+  each permission grant, edit, and revocation is
   logged in `DbAuditLog`. `TransportAdminGrant` stores its four separate
   capability flags; historical grants keep their prior full access during the
   additive migration.

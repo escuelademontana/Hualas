@@ -16,13 +16,16 @@ describe('grupos del ciclo 2027', () => {
       'Huemul',
       'Águila mora',
       'Pumas',
-      'Caballito del diablo',
+      'Choique',
       'Cóndor',
       'Lanin',
       'Lanin',
     ]);
     expect(getCycle2027GroupLabel('Sala de 3 — Monitos del monte')).toBe(
       'Monitos del monte'
+    );
+    expect(getCycle2027GroupLabel('6.º grado — Caballito del diablo')).toBe(
+      'Choique'
     );
   });
 
@@ -102,6 +105,16 @@ describe('grupos del ciclo 2027', () => {
       group: '2.º grado — Zorro',
       manual: true,
     });
+  });
+
+  it('actualiza una asignación histórica al nombre vigente del grupo', () => {
+    expect(
+      resolveCycle2027Group({
+        birthDate: '2015-07-01',
+        selectedGroup: '6.º grado — Caballito del diablo',
+        currentGroup: '6.º grado — Caballito del diablo',
+      })
+    ).toEqual({ group: '6.º grado — Choique', manual: false });
   });
 
   it('recalcula la sugerencia si cambia la fecha aunque la selección enviada sea obsoleta', () => {

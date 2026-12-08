@@ -57,6 +57,8 @@ route, update this file in the same change.
   - Active ADMINs manage weeks, fixed prices, destinations, passengers, attendance,
     and payments. Professors with explicit transport grants see only the
     operation controls and data allowed by their attendance/payment scopes.
+    ADMINs also see a “Permisos” tab for managing professor grants; it reuses
+    `src/app/admin/transport-admins/transport-admin-grants.tsx`.
     Group labels show only the animal name. The panel calculates 15/19-seat
     van requirements from each day's bookings. Attendance/payment staff expand
     a service day to see all enrolled children grouped by the adult account;
@@ -227,8 +229,7 @@ active `ADMIN`. `SUPER_ADMIN` is a capability boost inside the admin profile.
 - `/admin/audit-log` -> `src/app/admin/audit-log/page.tsx`
   - `SUPER_ADMIN` capability only.
 - `/admin/transport-admins` -> `src/app/admin/transport-admins/page.tsx`
-  - Active ADMINs grant, edit, and revoke separate transport permissions for
-    active professors. New grants default to attendance and payments.
+  - Redirects to the “Permisos” tab in `/transporte/admin`.
 
 ### Forms
 
@@ -484,7 +485,8 @@ Native iPhone and Android clients use bearer-token auth through these
 - Prisma client: `src/lib/prisma.ts`
 - 2027 cycle group assignment: `src/lib/cycle-2027-groups.ts` and
   `src/components/cycle-2027-group-field.tsx`; child create/update APIs validate
-  the suggested or explicitly confirmed group.
+  the suggested or explicitly confirmed group. Legacy 6th-grade “Caballito del
+  diablo” values normalize to the current “Choique” group.
 - Transport schedule and reservation timing: `src/lib/transport/schedule.ts`;
   it defines Buenos Aires 9:00 departure, the 12-hour cutoff, and Monday to
   Thursday week validation. Transport child and destination forms reuse

@@ -110,11 +110,6 @@ export default async function UsersPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canManageRoles && (
-            <Button variant="outline" asChild>
-              <Link href="/admin/transport-admins">Administradores de transporte</Link>
-            </Button>
-          )}
           <Button asChild>
             <Link href="/admin/users/new">Nuevo usuario</Link>
           </Button>

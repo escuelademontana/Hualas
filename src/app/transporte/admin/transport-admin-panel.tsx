@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import TransportAdminGrants from '@/app/admin/transport-admins/transport-admin-grants';
 import {
   CYCLE_2027_GROUPS,
   getCycle2027GroupLabel,
+  normalizeCycle2027GroupName,
 } from '@/lib/cycle-2027-groups';
 import { getTransportFleetPlan } from '@/lib/transport/fleet';
 import { getFullWeekChildIds } from '@/lib/transport/pricing';
@@ -32,6 +34,7 @@ function groupTripsByFamily(trips: any[]) {
 
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
+  const [activeTab, setActiveTab] = useState<'gestion' | 'permisos'>('gestion');
   const [message, setMessage] = useState('');
   const [weekName, setWeekName] = useState('');
   const [start, setStart] = useState('');
@@ -50,15 +53,19 @@ export default function TransportAdminPanel() {
         if (!response.ok) throw new Error('panel_unavailable');
         return response.json();
       })
-      .then((result) =>
+      .then((result) => {
         setData({
           weeks: Array.isArray(result.weeks) ? result.weeks : [],
           permissions: result.permissions ?? {},
-        })
-      )
+          isAdmin: result.isAdmin === true,
+        });
+        if (result.isAdmin !== true) setActiveTab('gestion');
+      })
       .catch(() => setMessage('No pudimos cargar el panel.'));
   useEffect(() => {
     void refresh();
+    if (new URLSearchParams(window.location.search).get('tab') === 'permisos')
+      setActiveTab('permisos');
   }, []);
   const post = async (body: unknown, method = 'POST') => {
     setSavingAction((body as { action?: string })?.action ?? 'saving');
@@ -174,21 +181,50 @@ export default function TransportAdminPanel() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-3xl font-bold">Gestión de transporte</h1>
+      <nav
+        className="mt-5 flex flex-wrap gap-2 border-b"
+        aria-label="Secciones de administración de transporte"
+      >
+        <Button
+          type="button"
+          variant={activeTab === 'gestion' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('gestion')}
+        >
+          Operación
+        </Button>
+        {data.isAdmin && (
+          <Button
+            type="button"
+            variant={activeTab === 'permisos' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('permisos')}
+          >
+            Permisos
+          </Button>
+        )}
+      </nav>
       {data.isAdmin && (
         <Link
           href="/transporte/admin/informe"
           className="mt-3 inline-block text-sm font-medium underline"
+          hidden={activeTab !== 'gestion'}
         >
           Ver informe de viajes y pagos
         </Link>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm">
+        <p
+          role="status"
+          className="mt-3 text-sm"
+          hidden={activeTab !== 'gestion'}
+        >
           {message}
         </p>
       )}
       {data.permissions?.manageSchedule && (
-        <section className="mt-8 rounded-xl border p-5">
+        <section
+          className="mt-8 rounded-xl border p-5"
+          hidden={activeTab !== 'gestion'}
+        >
           <h2 className="text-xl font-semibold">Programar semana</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-3">
             <input
@@ -242,7 +278,10 @@ export default function TransportAdminPanel() {
         </section>
       )}
       {data.permissions?.manageDestinations && (
-        <section className="mt-6 rounded-xl border p-5">
+        <section
+          className="mt-6 rounded-xl border p-5"
+          hidden={activeTab !== 'gestion'}
+        >
           <h2 className="text-xl font-semibold">Destino por grupo</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-4">
             <select
@@ -300,7 +339,10 @@ export default function TransportAdminPanel() {
       )}
       {(data.permissions?.manageAttendance ||
         data.permissions?.managePayments) && (
-        <section className="mt-8 rounded-xl border p-5">
+        <section
+          className="mt-8 rounded-xl border p-5"
+          hidden={activeTab !== 'gestion'}
+        >
           <h2 className="text-xl font-semibold">Asistencia y pagos</h2>
           <div className="mt-4 space-y-5">
             {data.weeks.map((week: any) => (
@@ -504,16 +546,22 @@ export default function TransportAdminPanel() {
                                     {familyChildren.map(([childId, trips]) => {
                                       const child = trips[0].reservation.child;
                                       const groupName =
-                                        child.cycle2027Group ??
-                                        child.transportGroup;
+                                        normalizeCycle2027GroupName(
+                                          child.cycle2027Group ??
+                                            child.transportGroup
+                                        );
                                       const destination =
                                         day.destinations?.find(
                                           (item: any) =>
-                                            item.groupName === groupName
+                                            normalizeCycle2027GroupName(
+                                              item.groupName
+                                            ) === groupName
                                         )?.destination ??
                                         week.destinations?.find(
                                           (item: any) =>
-                                            item.groupName === groupName
+                                            normalizeCycle2027GroupName(
+                                              item.groupName
+                                            ) === groupName
                                         )?.destination;
                                       return (
                                         <div
@@ -760,6 +808,18 @@ export default function TransportAdminPanel() {
               </section>
             ))}
           </div>
+        </section>
+      )}
+      {activeTab === 'permisos' && data.isAdmin && (
+        <section className="mt-6">
+          <h2 className="text-2xl font-semibold">
+            Permisos del equipo de transporte
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Asigná a cada profesor solo las tareas que necesita. Estos permisos
+            no agregan capacidades generales de administración.
+          </p>
+          <TransportAdminGrants />
         </section>
       )}
     </main>

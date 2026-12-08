@@ -9,7 +9,10 @@ import {
 } from '@/lib/transport/access';
 import { isValidTransportWeek } from '@/lib/transport/schedule';
 import { getFullWeekChildIds } from '@/lib/transport/pricing';
-import { CYCLE_2027_GROUPS } from '@/lib/cycle-2027-groups';
+import {
+  CYCLE_2027_GROUPS,
+  normalizeCycle2027GroupName,
+} from '@/lib/cycle-2027-groups';
 
 const weekSchema = z.object({
   action: z.literal('saveWeek'),
@@ -527,10 +530,13 @@ export async function POST(request: Request) {
     for (const trip of day.trips) {
       const child = trip.reservation.child;
       const groupName =
-        child.cycle2027Group ?? child.transportGroup ?? 'SIN_GRUPO';
+        normalizeCycle2027GroupName(
+          child.cycle2027Group ?? child.transportGroup
+        ) ?? 'SIN_GRUPO';
       const destination =
-        destinations.find((item) => item.groupName === groupName)
-          ?.destination ?? 'Destino sin cargar';
+        destinations.find(
+          (item) => normalizeCycle2027GroupName(item.groupName) === groupName
+        )?.destination ?? 'Destino sin cargar';
       if (!groups.has(groupName))
         groups.set(groupName, { groupName, destination, participants: [] });
       const group = groups.get(groupName);

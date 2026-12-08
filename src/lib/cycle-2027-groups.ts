@@ -48,8 +48,8 @@ export const CYCLE_2027_GROUPS = [
     to: '2017-06-30',
   },
   {
-    name: '6.º grado — Caballito del diablo',
-    label: 'Caballito del diablo',
+    name: '6.º grado — Choique',
+    label: 'Choique',
     from: '2015-07-01',
     to: '2016-06-30',
   },
@@ -75,10 +75,24 @@ export const CYCLE_2027_GROUPS = [
 
 export type Cycle2027Group = (typeof CYCLE_2027_GROUPS)[number]['name'];
 
+const LEGACY_GROUP_NAMES: Record<string, Cycle2027Group> = {
+  '6.º grado — Caballito del diablo': '6.º grado — Choique',
+  'Caballito del diablo': '6.º grado — Choique',
+};
+
+export function normalizeCycle2027GroupName(
+  groupName: string | null | undefined
+) {
+  if (!groupName) return groupName;
+  return LEGACY_GROUP_NAMES[groupName] ?? groupName;
+}
+
 export function getCycle2027GroupLabel(groupName: string | null | undefined) {
   if (!groupName) return null;
+  const normalized = normalizeCycle2027GroupName(groupName);
   return (
-    CYCLE_2027_GROUPS.find(({ name }) => name === groupName)?.label ?? groupName
+    CYCLE_2027_GROUPS.find(({ name }) => name === normalized)?.label ??
+    groupName
   );
 }
 
@@ -115,7 +129,8 @@ export function resolveCycle2027Group(input: {
       : (input.birthDate?.slice(0, 10) ?? null);
   const birthDateChanged =
     input.currentBirthDate !== undefined && currentDate !== nextDate;
-  const selected = input.selectedGroup || null;
+  const selected = normalizeCycle2027GroupName(input.selectedGroup) || null;
+  const currentGroup = normalizeCycle2027GroupName(input.currentGroup);
   if (selected && !CYCLE_2027_GROUPS.some(({ name }) => name === selected))
     return null;
   if (birthDateChanged) {
@@ -130,7 +145,7 @@ export function resolveCycle2027Group(input: {
   if (!selected && suggested) return { group: suggested, manual: false };
   if (!suggested && !selected) return null;
   if (selected === suggested) return { group: suggested, manual: false };
-  if (selected === input.currentGroup && selected)
+  if (selected === currentGroup && selected)
     return {
       group: selected as Cycle2027Group,
       manual: Boolean(input.currentManual),

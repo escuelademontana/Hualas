@@ -313,13 +313,6 @@ export default function Navbar() {
                 Administración de transporte
               </Link>
               <Link
-                href="/admin/transport-admins"
-                className={navLinkClass('/admin/transport-admins')}
-                prefetch={true}
-              >
-                Permisos de transporte
-              </Link>
-              <Link
                 href="/admin/forms"
                 className={navLinkClass('/admin/forms')}
               >
@@ -679,14 +672,6 @@ export default function Navbar() {
                     prefetch={true}
                   >
                     Administración de transporte
-                  </Link>
-                  <Link
-                    href="/admin/transport-admins"
-                    className={navLinkClass('/admin/transport-admins')}
-                    onClick={() => setMenuOpen(false)}
-                    prefetch={true}
-                  >
-                    Permisos de transporte
                   </Link>
                   <Link
                     href="/admin/forms"

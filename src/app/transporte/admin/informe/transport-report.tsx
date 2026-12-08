@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getCycle2027GroupLabel } from '@/lib/cycle-2027-groups';
+import {
+  getCycle2027GroupLabel,
+  normalizeCycle2027GroupName,
+} from '@/lib/cycle-2027-groups';
 
 const formatMoney = (amount: number) => `$${amount.toLocaleString('es-AR')}`;
 
@@ -75,12 +78,18 @@ export default function TransportReport() {
     for (const trip of day.trips ?? []) {
       if (!trip.boardedAt) continue;
       const child = trip.reservation.child;
-      const groupName = child.cycle2027Group ?? child.transportGroup;
+      const groupName = normalizeCycle2027GroupName(
+        child.cycle2027Group ?? child.transportGroup
+      );
       const destination =
-        day.destinations?.find((item: any) => item.groupName === groupName)
-          ?.destination ??
-        week.destinations?.find((item: any) => item.groupName === groupName)
-          ?.destination ??
+        day.destinations?.find(
+          (item: any) =>
+            normalizeCycle2027GroupName(item.groupName) === groupName
+        )?.destination ??
+        week.destinations?.find(
+          (item: any) =>
+            normalizeCycle2027GroupName(item.groupName) === groupName
+        )?.destination ??
         'Destino sin cargar';
       const participant = participants.get(child.id) ?? {
         id: `${day.id}:${child.id}`,
