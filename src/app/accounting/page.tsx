@@ -294,9 +294,7 @@ export default async function AccountingDashboardPage({
           : entry.provider === 'MERCADO_PAGO'
             ? 'MP_PAYMENT'
             : 'OTHER_INCOME';
-      const paymentId = entry.id.startsWith('payment:')
-        ? entry.id.slice('payment:'.length)
-        : null;
+      const paymentId = entry.id.match(/^payment:([^:]+)/)?.[1] ?? null;
       const receiptHref =
         entry.provider === 'MANUAL_TRANSFER' && entry.receiptUrl && paymentId
           ? buildManualPaymentReceiptUrl(paymentId)
@@ -318,8 +316,10 @@ export default async function AccountingDashboardPage({
         receiptHref,
         actionLabel: 'Ver',
         actionHref:
-          entry.provider === 'MERCADO_PAGO'
-            ? '/accounting/payments'
+          paymentId &&
+          (entry.provider === 'MANUAL_TRANSFER' ||
+            entry.provider === 'MERCADO_PAGO')
+            ? `/accounting/income/${encodeURIComponent(paymentId)}`
             : '/accounting/reports',
       };
     });

@@ -191,6 +191,8 @@ is `/accounting`, the club financial overview.
   - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. If professor payment or month-close
     migrations are pending in the connected database, the page still renders
     with a warning and omits the unavailable totals.
+- `/accounting/income/[paymentId]` -> `src/app/accounting/income/[paymentId]/page.tsx`
+  - Shows the exact details for an approved manual-transfer or Mercado Pago transaction linked from the accounting dashboard. Manual transfers reuse the payment review detail, including its proof zoom and audit trail.
 - `/accounting/social-fee` -> `src/app/accounting/social-fee/page.tsx`
   - Shows social fee status and the club cashbox, calculated from accumulated social fee payments and unassigned manual income/expenses. Activity-linked movements stay in their activity cashbox.
 - `/accounting/debt-by-family` -> `src/app/accounting/debt-by-family/page.tsx`

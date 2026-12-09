@@ -305,6 +305,7 @@ Database integrity notes:
   helper in `src/lib/services/activity-enrollment-finalization.ts`.
 - Manual payment rejection cancels the linked order and order items.
 - The `/accounting/manual-payments` review dashboard updates approved or rejected items from the successful API response without a full page refresh. Under the pending filter, reviewed payments leave the list and the visible count updates immediately; other status filters keep the item with its new status.
+- “Ver” on an approved manual transfer or Mercado Pago income in the `/accounting` dashboard opens `/accounting/income/[paymentId]`, which shows the exact transaction, payer, amount, date, and charged concepts. Manual transfers reuse the zoomable proof and audit detail.
 - Manual payment proof images on `/accounting/manual-payments` open in an accessible overlay with zoom controls; the consolidated `/accounting` recent entries table leaves proof viewing to the manual-payment review screen.
 - Manual payment approval uses the unextended Prisma client and writes its order, payment, and enrollment audit rows through the same transaction. This avoids a second connection while production Supavisor runs with `connection_limit=1`.
 - Capacity must be re-checked inside the enrollment finalization transaction
