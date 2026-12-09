@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import ManualPaymentDetail from '@/components/accounting/manual-payment-detail';
 import PersonLink from '@/components/accounting/person-link';
 import { Button } from '@/components/ui/button';
@@ -30,9 +29,9 @@ export default function ManualPaymentsDashboard({
   pageSize,
   status,
 }: ManualPaymentsDashboardProps) {
-  const router = useRouter();
   const { toast } = useToast();
   const [items, setItems] = useState(payments);
+  const [visibleTotal, setVisibleTotal] = useState(total);
   const [selectedId, setSelectedId] = useState<string | null>(
     payments[0]?.id ?? null
   );
@@ -40,6 +39,7 @@ export default function ManualPaymentsDashboard({
 
   useEffect(() => {
     setItems(payments);
+    setVisibleTotal(total);
     setSelectedId((current) => {
       if (current && payments.some((payment) => payment.id === current)) {
         return current;
@@ -100,9 +100,9 @@ export default function ManualPaymentsDashboard({
         setItems((current) =>
           current.filter((payment) => payment.id !== paymentId)
         );
+        setVisibleTotal((current) => Math.max(current - 1, 0));
         setSelectedId((current) => (current === paymentId ? null : current));
       }
-      router.refresh();
     } catch (error) {
       toast({
         title: 'Error',
@@ -150,9 +150,9 @@ export default function ManualPaymentsDashboard({
         setItems((current) =>
           current.filter((payment) => payment.id !== paymentId)
         );
+        setVisibleTotal((current) => Math.max(current - 1, 0));
         setSelectedId((current) => (current === paymentId ? null : current));
       }
-      router.refresh();
     } catch (error) {
       toast({
         title: 'Error',
@@ -167,7 +167,7 @@ export default function ManualPaymentsDashboard({
     }
   };
 
-  const totalPages = Math.max(Math.ceil(total / pageSize), 1);
+  const totalPages = Math.max(Math.ceil(visibleTotal / pageSize), 1);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(384px,1.08fr)_minmax(0,1.42fr)]">
@@ -175,7 +175,7 @@ export default function ManualPaymentsDashboard({
         <div>
           <h2 className="text-lg font-semibold">Pagos manuales</h2>
           <p className="text-sm text-muted-foreground">
-            {total} pago{total === 1 ? '' : 's'}
+            {visibleTotal} pago{visibleTotal === 1 ? '' : 's'}
             {status ? ` · filtro ${status}` : ''}
           </p>
         </div>
