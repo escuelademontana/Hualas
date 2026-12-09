@@ -10,9 +10,17 @@ import {
   formatAccountingDate,
   formatAmount,
 } from '@/lib/accounting';
-import { buildAccountingCategoryTotals } from '@/lib/accounting-summary';
+import {
+  buildAccountingCashboxTotals,
+  buildAccountingCategoryTotals,
+} from '@/lib/accounting-summary';
 
-type ExportSource = 'movements' | 'manualPayments' | 'mpPayments';
+type ExportSource =
+  | 'movements'
+  | 'manualPayments'
+  | 'mpPayments'
+  | 'professorPayments'
+  | 'additionalIncome';
 type ChartMode = 'month' | 'year';
 
 type TimelineBucket = {
@@ -23,12 +31,14 @@ type TimelineBucket = {
 };
 
 type ReportData = {
+  activities: Array<{ id: string; name: string }>;
   totalIncome: number;
   totalExpense: number;
   netBalance: number;
   totalManualPayments: number;
   totalMp: number;
   byCategory: Record<string, { income: number; expense: number }>;
+  byCashbox: Record<string, { name: string; income: number; expense: number }>;
   movements: Array<{
     id: string;
     date: string;
@@ -54,16 +64,20 @@ type ReportData = {
     activityName: string;
     amount: number;
     participantName: string;
+    cashboxId: string;
+    cashboxName: string;
   }>;
   entries: Array<{
     id: string;
     date: string;
-    source: 'Movimiento manual' | 'Pago manual' | 'Mercado Pago';
+    source: string;
     type: 'INCOME' | 'EXPENSE';
     category: string;
     description: string;
     amount: number;
     reference: string | null;
+    cashboxId: string;
+    cashboxName: string;
   }>;
 };
 
@@ -200,9 +214,13 @@ function ReportsTimelineChart({
               <div className="flex items-end gap-3">
                 {buckets.map((bucket) => {
                   const incomeHeight =
-                    maxValue === 0 ? 0 : (bucket.income / maxValue) * 100;
+                    maxValue === 0
+                      ? 0
+                      : (Math.max(bucket.income, 0) / maxValue) * 100;
                   const expenseHeight =
-                    maxValue === 0 ? 0 : (bucket.expense / maxValue) * 100;
+                    maxValue === 0
+                      ? 0
+                      : (Math.max(bucket.expense, 0) / maxValue) * 100;
 
                   return (
                     <div
@@ -290,6 +308,7 @@ function ReportsTimelineChart({
 export default function ReportsClient() {
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
+  const [activityId, setActivityId] = useState('');
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -300,6 +319,8 @@ export default function ReportsClient() {
     movements: true,
     manualPayments: true,
     mpPayments: true,
+    professorPayments: true,
+    additionalIncome: true,
   });
 
   useEffect(() => {
@@ -310,6 +331,7 @@ export default function ReportsClient() {
       setError('');
       try {
         const params = new URLSearchParams({ from, to });
+        if (activityId) params.set('activityId', activityId);
         const res = await fetch(`/api/accounting/reports?${params.toString()}`);
         if (!res.ok) throw new Error('No se pudo cargar el reporte');
         const json = (await res.json()) as ReportData;
@@ -327,12 +349,23 @@ export default function ReportsClient() {
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [from, to, activityId]);
+
+  const selectedActivity = data?.activities.find(
+    (activity) => activity.id === activityId
+  );
 
   const categoryRows = useMemo(() => {
     if (!data) return [];
     return Object.entries(data.byCategory).sort(([a], [b]) =>
       a.localeCompare(b)
+    );
+  }, [data]);
+
+  const cashboxRows = useMemo(() => {
+    if (!data) return [];
+    return Object.entries(data.byCashbox).sort(([, left], [, right]) =>
+      left.name.localeCompare(right.name)
     );
   }, [data]);
 
@@ -352,6 +385,10 @@ export default function ReportsClient() {
           return exportSources.manualPayments;
         case 'Mercado Pago':
           return exportSources.mpPayments;
+        case 'Pago a profesor':
+          return exportSources.professorPayments;
+        default:
+          return exportSources.additionalIncome;
       }
     });
   }, [data, exportSources]);
@@ -361,6 +398,14 @@ export default function ReportsClient() {
       buildAccountingCategoryTotals(selectedExportEntries)
     ).sort(([a], [b]) => a.localeCompare(b));
   }, [selectedExportEntries]);
+
+  const selectedExportCashboxRows = useMemo(
+    () =>
+      Object.entries(buildAccountingCashboxTotals(selectedExportEntries)).sort(
+        ([, left], [, right]) => left.name.localeCompare(right.name)
+      ),
+    [selectedExportEntries]
+  );
 
   const selectedExportSummary = useMemo(
     () =>
@@ -400,6 +445,7 @@ export default function ReportsClient() {
     const lines = [
       [
         'Origen',
+        'Caja',
         'Tipo',
         'Fecha',
         'Categoría',
@@ -410,6 +456,7 @@ export default function ReportsClient() {
       ...selectedExportEntries.map((entry) =>
         [
           entry.source,
+          entry.cashboxName,
           entry.type,
           entry.date,
           entry.category,
@@ -428,7 +475,7 @@ export default function ReportsClient() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `reporte-contable-${from}-a-${to}.csv`;
+    link.download = `reporte-contable-${from}-a-${to}${activityId ? '-actividad' : ''}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -441,9 +488,12 @@ export default function ReportsClient() {
     doc.text('Reporte contable', 14, 18);
     doc.setFontSize(10);
     doc.text(`Período: ${from} a ${to}`, 14, 25);
+    if (selectedActivity) {
+      doc.text(`Caja de actividad: ${selectedActivity.name}`, 14, 31);
+    }
 
     autoTable(doc, {
-      startY: 32,
+      startY: selectedActivity ? 38 : 32,
       head: [
         ['Ingresos', 'Egresos', 'Balance', 'Pagos manuales', 'Cobrado MP'],
       ],
@@ -463,6 +513,17 @@ export default function ReportsClient() {
 
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 10,
+      head: [['Caja', 'Ingresos', 'Egresos', 'Balance']],
+      body: selectedExportCashboxRows.map(([, totals]) => [
+        totals.name,
+        formatAmount(totals.income),
+        formatAmount(totals.expense),
+        formatAmount(totals.income - totals.expense),
+      ]),
+    });
+
+    autoTable(doc, {
+      startY: (doc as any).lastAutoTable.finalY + 10,
       head: [['Categoría', 'Ingresos', 'Egresos']],
       body: selectedExportCategoryRows.map(([category, totals]) => [
         category,
@@ -473,26 +534,27 @@ export default function ReportsClient() {
 
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 10,
-      head: [['Origen', 'Fecha', 'Descripción', 'Monto', 'Referencia']],
-      body: selectedExportEntries
-        .slice(0, 20)
-        .map((entry) => [
-          entry.source,
-          formatAccountingDate(entry.date),
-          `${entry.category} - ${entry.description}`,
-          formatAmount(entry.amount),
-          entry.reference ?? '',
-        ]),
+      head: [['Caja', 'Origen', 'Fecha', 'Descripción', 'Monto', 'Referencia']],
+      body: selectedExportEntries.map((entry) => [
+        entry.cashboxName,
+        entry.source,
+        formatAccountingDate(entry.date),
+        `${entry.category} - ${entry.description}`,
+        formatAmount(entry.amount),
+        entry.reference ?? '',
+      ]),
     });
 
-    doc.save(`reporte-contable-${from}-a-${to}.pdf`);
+    doc.save(
+      `reporte-contable-${from}-a-${to}${activityId ? '-actividad' : ''}.pdf`
+    );
   };
 
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border bg-card p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <label className="space-y-1 text-sm">
               <span className="font-medium">Desde</span>
               <input
@@ -501,6 +563,21 @@ export default function ReportsClient() {
                 onChange={(e) => setFrom(e.target.value)}
                 className="w-full rounded-md border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
               />
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Caja</span>
+              <select
+                value={activityId}
+                onChange={(event) => setActivityId(event.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="">Todas las cajas · General</option>
+                {data?.activities.map((activity) => (
+                  <option key={activity.id} value={activity.id}>
+                    {activity.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="space-y-1 text-sm">
               <span className="font-medium">Hasta</span>
@@ -521,6 +598,8 @@ export default function ReportsClient() {
                   movements: true,
                   manualPayments: true,
                   mpPayments: true,
+                  professorPayments: true,
+                  additionalIncome: true,
                 })
               }
             >
@@ -534,6 +613,8 @@ export default function ReportsClient() {
                   movements: false,
                   manualPayments: false,
                   mpPayments: false,
+                  professorPayments: false,
+                  additionalIncome: false,
                 })
               }
             >
@@ -566,6 +647,15 @@ export default function ReportsClient() {
             </Button>
           </div>
         </div>
+        {selectedActivity ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Mostrando únicamente los movimientos asignados a la caja de{' '}
+            <span className="font-medium text-foreground">
+              {selectedActivity.name}
+            </span>
+            . Los importes sociales o sin asignar permanecen fuera de esta caja.
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
           <span className="text-sm font-medium">Exportar:</span>
           {(
@@ -573,6 +663,8 @@ export default function ReportsClient() {
               { key: 'movements', label: 'Movimientos' },
               { key: 'manualPayments', label: 'Pagos manuales' },
               { key: 'mpPayments', label: 'Mercado Pago' },
+              { key: 'professorPayments', label: 'Pagos a profesores' },
+              { key: 'additionalIncome', label: 'Cuotas y otros ingresos' },
             ] as const
           ).map((option) => (
             <label
@@ -649,8 +741,8 @@ export default function ReportsClient() {
                 Resumen por categoría
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Los pagos manuales y de Mercado Pago también aparecen como
-                categorías propias dentro de los ingresos.
+                Los ingresos se separan por concepto, como cuotas sociales,
+                actividades y ajustes de pago.
               </p>
               <div className="mt-4 overflow-x-auto">
                 <table className="min-w-full text-sm">
@@ -691,6 +783,57 @@ export default function ReportsClient() {
 
             <article className="rounded-2xl border bg-card p-5 shadow-sm">
               <h3 className="text-lg font-semibold tracking-tight">
+                Resumen por caja
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Cada ingreso y egreso se muestra en la caja que le corresponde;
+                las diferencias sin asignación quedan identificadas.
+              </p>
+              <div className="mt-4 overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <thead className="border-b text-left text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">Caja</th>
+                      <th className="py-2 pr-4 font-medium">Ingresos</th>
+                      <th className="py-2 pr-4 font-medium">Egresos</th>
+                      <th className="py-2 pr-4 font-medium">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {cashboxRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="py-8 text-center text-muted-foreground"
+                        >
+                          Sin movimientos para el período seleccionado.
+                        </td>
+                      </tr>
+                    ) : (
+                      cashboxRows.map(([cashboxId, totals]) => (
+                        <tr key={cashboxId}>
+                          <td className="py-3 pr-4 font-medium">
+                            {totals.name}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {formatAmount(totals.income)}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {formatAmount(totals.expense)}
+                          </td>
+                          <td className="py-3 pr-4 font-semibold">
+                            {formatAmount(totals.income - totals.expense)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rounded-2xl border bg-card p-5 shadow-sm">
+              <h3 className="text-lg font-semibold tracking-tight">
                 Pagos MP del período
               </h3>
               <div className="mt-4 space-y-3">
@@ -712,6 +855,9 @@ export default function ReportsClient() {
                           <p className="text-sm text-muted-foreground">
                             {payment.activityName}
                           </p>
+                          <p className="text-xs text-muted-foreground">
+                            Caja: {payment.cashboxName}
+                          </p>
                         </div>
                         <p className="font-semibold">
                           {formatAmount(payment.amount)}
@@ -728,6 +874,65 @@ export default function ReportsClient() {
                 )}
               </div>
             </article>
+          </section>
+
+          <section className="rounded-2xl border bg-card p-5 shadow-sm">
+            <h3 className="text-lg font-semibold tracking-tight">
+              Detalle de movimientos
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Incluye cuota social, pagos por actividad, ajustes, movimientos y
+              pagos a profesores asociados a una caja.
+            </p>
+            <div className="mt-4 overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="border-b bg-muted/20 text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Fecha</th>
+                    <th className="px-3 py-2 font-medium">Caja</th>
+                    <th className="px-3 py-2 font-medium">Tipo</th>
+                    <th className="px-3 py-2 font-medium">Origen</th>
+                    <th className="px-3 py-2 font-medium">Categoría</th>
+                    <th className="px-3 py-2 font-medium">Detalle</th>
+                    <th className="px-3 py-2 font-medium">Referencia</th>
+                    <th className="px-3 py-2 text-right font-medium">Monto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {data.entries.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="px-3 py-10 text-center text-muted-foreground"
+                      >
+                        Sin movimientos para el período seleccionado.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.entries.map((entry) => (
+                      <tr key={entry.id} className="align-top">
+                        <td className="px-3 py-3">
+                          {formatAccountingDate(entry.date)}
+                        </td>
+                        <td className="px-3 py-3 font-medium">
+                          {entry.cashboxName}
+                        </td>
+                        <td className="px-3 py-3">
+                          {entry.type === 'INCOME' ? 'Ingreso' : 'Egreso'}
+                        </td>
+                        <td className="px-3 py-3">{entry.source}</td>
+                        <td className="px-3 py-3">{entry.category}</td>
+                        <td className="px-3 py-3">{entry.description}</td>
+                        <td className="px-3 py-3">{entry.reference ?? '—'}</td>
+                        <td className="px-3 py-3 text-right font-semibold">
+                          {formatAmount(entry.amount)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </section>
         </>
       )}

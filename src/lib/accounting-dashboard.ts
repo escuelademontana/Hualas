@@ -8,7 +8,12 @@ import { buildProfessorInvoiceFileUrl } from './blob-urls';
 export type RecentAccountingEntry = {
   id: string;
   date: Date;
-  origin: 'MOVEMENT' | 'MANUAL_PAYMENT' | 'MP_PAYMENT' | 'PROFESSOR_PAYMENT';
+  origin:
+    | 'MOVEMENT'
+    | 'MANUAL_PAYMENT'
+    | 'MP_PAYMENT'
+    | 'OTHER_INCOME'
+    | 'PROFESSOR_PAYMENT';
   type: MovementType;
   category: string;
   description: string;

@@ -188,16 +188,21 @@ After login or switching into the `COUNTER` profile, the default landing page
 is `/accounting`, the club financial overview.
 
 - `/accounting` -> `src/app/accounting/page.tsx`
-  - Shows the accounting dashboard. If professor payment or month-close
+  - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. If professor payment or month-close
     migrations are pending in the connected database, the page still renders
     with a warning and omits the unavailable totals.
 - `/accounting/social-fee` -> `src/app/accounting/social-fee/page.tsx`
+  - Shows social fee status and the club cashbox, calculated from accumulated social fee payments and unassigned manual income/expenses. Activity-linked movements stay in their activity cashbox.
 - `/accounting/debt-by-family` -> `src/app/accounting/debt-by-family/page.tsx`
+  - The consolidated family-debt table searches responsible people and family members by name, email, accent-insensitive fuzzy matching, and common typos.
 - `/accounting/manual-payments` -> `src/app/accounting/manual-payments/page.tsx`
+  - Review actions optimistically update the selected payment; refreshed server props resynchronize the client list and selection without a manual browser reload. Image proofs open in a zoomable overlay from `src/components/accounting/manual-payment-detail.tsx`.
 - `/accounting/movements` -> `src/app/accounting/movements/page.tsx`
+  - The history table has no separate receipt column; manual payment proofs are opened from the review screen.
 - `/accounting/movements/new` -> `src/app/accounting/movements/new/page.tsx`
 - `/accounting/movements/[id]/edit` -> `src/app/accounting/movements/[id]/edit/page.tsx`
 - `/accounting/movements/activities` -> `src/app/accounting/movements/activities/page.tsx`
+  - Activity cashbox reconciles detailed monthly/session payments with unmatched traditional participant receipts; legacy receipt amounts use the activity price because their records store no amount.
 - `/accounting/payments` -> `src/app/accounting/payments/page.tsx`
 - `/accounting/professors` -> `src/app/accounting/professors/page.tsx`
 - `/accounting/professors/[id]` -> `src/app/accounting/professors/[id]/page.tsx`
@@ -205,6 +210,7 @@ is `/accounting`, the club financial overview.
   - Renders banking/profile data even if professor invoice migrations are still
     pending; invoice actions show a migration warning until the DB is updated.
 - `/accounting/reports` -> `src/app/accounting/reports/page.tsx`
+  - Uses the same reconciled income source as the dashboard and month-close snapshot. It reports income and expenses by cashbox and concept; payment/order differences are listed as unassigned reconciliation rows. Its activity selector scopes totals, timeline, detail, and CSV/PDF exports to entries assigned to that activity cashbox.
 
 ### Admin
 

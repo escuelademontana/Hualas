@@ -1,16 +1,14 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
-  getAccountingManualPaymentAmount,
-  getAccountingPaymentDate,
-} from '@/lib/accounting';
-import {
   buildAccountingReportEntries,
   buildAccountingCategoryTotals,
+  splitAccountingIncomeEntries,
   summarizeAccounting,
   type ProfessorPaymentLike,
 } from '@/lib/accounting-summary';
 import { isActivityParticipantBillableForPeriod } from '@/lib/activity-withdrawal';
+import { getAccountingIncomeEntries } from '@/lib/accounting-income-service';
 
 export type AccountingMonthCloseActivity = {
   activityId: string;
@@ -37,6 +35,7 @@ export type AccountingMonthCloseSnapshot = {
     movementExpense: number;
     manualIncome: number;
     mercadoPagoIncome: number;
+    additionalIncome: number;
     professorExpense: number;
   };
   activityReports: AccountingMonthCloseActivity[];
@@ -81,119 +80,52 @@ export async function buildAccountingMonthCloseSnapshot({
     lte: periodEnd,
   };
 
-  const [
-    movements,
-    manualPayments,
-    mpParticipants,
-    paidProfessorPayments,
-    activities,
-  ] = await Promise.all([
-    prisma.accountingMovement.findMany({
-      where: { date: dateFilter },
-      orderBy: { date: 'desc' },
-    }),
-    prisma.payment.findMany({
-      where: {
-        provider: 'MANUAL_TRANSFER',
-        status: 'APPROVED',
-      },
-      orderBy: { paidAt: 'desc' },
-      select: {
-        id: true,
-        paidAt: true,
-        updatedAt: true,
-        createdAt: true,
-        amount: true,
-        receiptUrl: true,
-        payerName: true,
-        order: {
-          select: {
-            responsibleName: true,
-            total: true,
-            items: {
-              select: {
-                description: true,
-                billableConcept: { select: { code: true } },
-                activity: { select: { name: true } },
+  const [movements, incomeEntries, paidProfessorPayments, activities] =
+    await Promise.all([
+      prisma.accountingMovement.findMany({
+        where: { date: dateFilter },
+        orderBy: { date: 'desc' },
+        include: { activity: { select: { id: true, name: true } } },
+      }),
+      getAccountingIncomeEntries({ from: periodStart, to: periodEnd }),
+      prisma.professorPayment.findMany({
+        where: {
+          status: 'PAID',
+          paidAt: dateFilter,
+        },
+        orderBy: { paidAt: 'desc' },
+        include: {
+          activity: { select: { id: true, name: true } },
+          professorProfile: {
+            include: { user: { select: { name: true, lastName: true } } },
+          },
+        },
+      }),
+      prisma.activity.findMany({
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          participants: {
+            select: {
+              id: true,
+              status: true,
+              withdrawnAt: true,
+              receipt: true,
+              receiptDate: true,
+              payments: {
+                where: { paidAt: dateFilter },
+                select: { id: true, amount: true },
               },
             },
           },
         },
-      },
-    }),
-    prisma.activityParticipant.findMany({
-      where: {
-        receipt: { not: null },
-        receiptDate: dateFilter,
-      },
-      include: {
-        activity: { select: { name: true, price: true } },
-        user: { select: { name: true, lastName: true } },
-        child: { select: { name: true, lastName: true } },
-      },
-    }),
-    prisma.professorPayment.findMany({
-      where: {
-        status: 'PAID',
-        paidAt: dateFilter,
-      },
-      orderBy: { paidAt: 'desc' },
-      include: {
-        professorProfile: {
-          include: { user: { select: { name: true, lastName: true } } },
-        },
-      },
-    }),
-    prisma.activity.findMany({
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        participants: {
-          select: {
-            id: true,
-            status: true,
-            withdrawnAt: true,
-            receipt: true,
-            receiptDate: true,
-            payments: {
-              where: { paidAt: dateFilter },
-              select: { id: true, amount: true },
-            },
-          },
-        },
-      },
-    }),
-  ]);
+      }),
+    ]);
 
-  const manualIncomePayments = manualPayments
-    .filter((payment) => {
-      const paymentDate = getAccountingPaymentDate(payment);
-      return isDateInRange(paymentDate, periodStart, periodEnd);
-    })
-    .map((payment) => ({
-      id: payment.id,
-      paidAt: payment.paidAt ?? payment.updatedAt ?? payment.createdAt,
-      amount: getAccountingManualPaymentAmount(payment),
-      customerName: payment.payerName ?? payment.order.responsibleName,
-      activities: payment.order.items
-        .filter((item) => item.billableConcept.code === 'ACTIVITY_FEE')
-        .map((item) => item.activity?.name ?? item.description)
-        .filter((name): name is string => Boolean(name)),
-      receiptUrl: payment.receiptUrl,
-    }));
-
-  const reportMpPayments = mpParticipants.map((payment) => ({
-    id: payment.id,
-    receiptDate: payment.receiptDate,
-    amount: payment.activity.price,
-    participantName: payment.child
-      ? parsePersonName(payment.child)
-      : parsePersonName(payment.user),
-    activityName: payment.activity.name,
-    receipt: payment.receipt,
-  }));
+  const { manualPayments, mpPayments, additionalIncome } =
+    splitAccountingIncomeEntries(incomeEntries);
 
   const reportProfessorPayments: ProfessorPaymentLike[] =
     paidProfessorPayments.map((payment) => ({
@@ -201,19 +133,23 @@ export async function buildAccountingMonthCloseSnapshot({
       paidAt: payment.paidAt,
       amount: payment.amount,
       professorName: parsePersonName(payment.professorProfile.user),
+      activityId: payment.activityId,
+      activityName: payment.activity?.name ?? null,
     }));
 
   const summary = summarizeAccounting({
     movements,
-    manualPayments: manualIncomePayments,
-    mpPayments: reportMpPayments,
+    manualPayments,
+    mpPayments,
     professorPayments: reportProfessorPayments,
+    additionalIncome,
   });
   const entries = buildAccountingReportEntries({
     movements,
-    manualPayments: manualIncomePayments,
-    mpPayments: reportMpPayments,
+    manualPayments,
+    mpPayments,
     professorPayments: reportProfessorPayments,
+    additionalIncome,
   });
 
   const movementIncome = movements
@@ -279,6 +215,7 @@ export async function buildAccountingMonthCloseSnapshot({
       movementExpense,
       manualIncome: summary.manualIncome,
       mercadoPagoIncome: summary.mpIncome,
+      additionalIncome: summary.additionalIncome,
       professorExpense: summary.professorExpense,
     },
     activityReports,

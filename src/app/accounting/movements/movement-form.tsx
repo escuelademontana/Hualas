@@ -184,8 +184,10 @@ export default function MovementForm({
           ))}
         </select>
         <span className="text-xs text-muted-foreground">
-          Si seleccionás una actividad, el movimiento impacta su caja: suma en
-          ingresos y descuenta en egresos.
+          Si seleccionás una actividad, el movimiento impacta solo esa caja. Si
+          lo dejás sin actividad, impacta la caja del club. Las cuotas sociales
+          cobradas por el sistema se registran automáticamente; no las cargues
+          también como ingreso manual.
         </span>
       </label>
 

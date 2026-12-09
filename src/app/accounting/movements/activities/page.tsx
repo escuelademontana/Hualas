@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Search } from 'lucide-react';
 import { buildAccountingSimilarityCondition } from '@/lib/accounting-search';
+import { getUnmatchedActivityReceipts } from '@/lib/accounting-activity-income';
 import {
   buildAccountingMovementReceiptUrl,
   buildProfessorInvoiceFileUrl,
@@ -38,6 +39,7 @@ type ActivitySummaryRow = {
   paymentCount: number;
   monthlyPaymentCount: number;
   sessionPaymentCount: number;
+  legacyReceiptCount: number;
   totalCollected: number;
   totalExpenses: number;
   availableBalance: number;
@@ -129,14 +131,15 @@ async function getActivitySummary(activityId: string) {
       a."frequency"::text AS "frequency",
       a."price" AS "price",
       COALESCE(participants."participantCount", 0)::int AS "participantCount",
-      COALESCE(payments."paidParticipantCount", 0)::int AS "paidParticipantCount",
-      COALESCE(payments."paymentCount", 0)::int AS "paymentCount",
+      COALESCE(paid_participants."paidParticipantCount", 0)::int AS "paidParticipantCount",
+      (COALESCE(payments."paymentCount", 0) + COALESCE(legacy_receipts."legacyReceiptCount", 0))::int AS "paymentCount",
       COALESCE(payments."monthlyPaymentCount", 0)::int AS "monthlyPaymentCount",
       COALESCE(payments."sessionPaymentCount", 0)::int AS "sessionPaymentCount",
-      COALESCE(payments."totalCollected", 0)::double precision AS "totalCollected",
+      COALESCE(legacy_receipts."legacyReceiptCount", 0)::int AS "legacyReceiptCount",
+      (COALESCE(payments."totalCollected", 0) + COALESCE(legacy_receipts."totalCollected", 0))::double precision AS "totalCollected",
       (COALESCE(expenses."totalExpenses", 0) + COALESCE(professor_expenses."totalProfessorExpenses", 0))::double precision AS "totalExpenses",
-      (COALESCE(payments."totalCollected", 0) - COALESCE(expenses."totalExpenses", 0) - COALESCE(professor_expenses."totalProfessorExpenses", 0))::double precision AS "availableBalance",
-      payments."lastPaidAt" AS "lastPaidAt"
+      (COALESCE(payments."totalCollected", 0) + COALESCE(legacy_receipts."totalCollected", 0) - COALESCE(expenses."totalExpenses", 0) - COALESCE(professor_expenses."totalProfessorExpenses", 0))::double precision AS "availableBalance",
+      GREATEST(payments."lastPaidAt", legacy_receipts."lastPaidAt") AS "lastPaidAt"
     FROM "Activity" a
     LEFT JOIN (
       SELECT
@@ -157,6 +160,45 @@ async function getActivitySummary(activityId: string) {
       FROM "ActivityParticipantPayment" app
       GROUP BY app."activityId"
     ) payments ON payments."activityId" = a."id"
+    LEFT JOIN (
+      SELECT
+        ap."activityId",
+        COUNT(*) AS "legacyReceiptCount",
+        SUM(receipt_activity."price") AS "totalCollected",
+        MAX(ap."receiptDate") AS "lastPaidAt"
+      FROM "ActivityParticipant" ap
+      JOIN "Activity" receipt_activity ON receipt_activity."id" = ap."activityId"
+      WHERE ap."receipt" IS NOT NULL
+        AND ap."receipt" <> ''
+        AND NOT EXISTS (
+          SELECT 1
+          FROM "ActivityParticipantPayment" app
+          WHERE app."activityParticipantId" = ap."id"
+            AND app."paymentReference" = ap."receipt"
+        )
+      GROUP BY ap."activityId"
+    ) legacy_receipts ON legacy_receipts."activityId" = a."id"
+    LEFT JOIN (
+      SELECT
+        paid."activityId",
+        COUNT(DISTINCT paid."participantId") AS "paidParticipantCount"
+      FROM (
+        SELECT app."activityId", app."activityParticipantId" AS "participantId"
+        FROM "ActivityParticipantPayment" app
+        UNION
+        SELECT ap."activityId", ap."id" AS "participantId"
+        FROM "ActivityParticipant" ap
+        WHERE ap."receipt" IS NOT NULL
+          AND ap."receipt" <> ''
+          AND NOT EXISTS (
+            SELECT 1
+            FROM "ActivityParticipantPayment" app
+            WHERE app."activityParticipantId" = ap."id"
+              AND app."paymentReference" = ap."receipt"
+          )
+      ) paid
+      GROUP BY paid."activityId"
+    ) paid_participants ON paid_participants."activityId" = a."id"
     LEFT JOIN (
       SELECT
         am."activityId",
@@ -244,6 +286,67 @@ export default async function ActivityMovementsPage({
         },
       })
     : [];
+
+  const activityReceipts = selectedActivity
+    ? await prisma.activityParticipant.findMany({
+        where: {
+          activityId: selectedActivity.id,
+          receipt: { not: null },
+          NOT: { receipt: '' },
+          ...(selectedGroupId
+            ? {
+                groupMembership: {
+                  activityGroupId: selectedGroupId,
+                },
+              }
+            : {}),
+        },
+        include: {
+          user: { select: { name: true, lastName: true, email: true } },
+          child: { select: { name: true, lastName: true } },
+          payments: { select: { paymentReference: true } },
+        },
+      })
+    : [];
+
+  const legacyReceipts = getUnmatchedActivityReceipts(
+    activityReceipts,
+    activityReceipts.flatMap((participant) =>
+      participant.payments.map((payment) => ({
+        activityParticipantId: participant.id,
+        paymentReference: payment.paymentReference,
+      }))
+    )
+  );
+
+  const incomeRows = [
+    ...payments.map((payment) => ({
+      id: `payment:${payment.id}`,
+      date: payment.paidAt,
+      participant: getPayerName(payment),
+      email: payment.child ? null : payment.user.email,
+      concept: getPaymentConcept(payment),
+      detail: paymentTypeLabels[payment.paymentType] ?? payment.paymentType,
+      reference: payment.paymentReference,
+      amount: payment.amount,
+    })),
+    ...legacyReceipts.map((receipt) => ({
+      id: `receipt:${receipt.id}`,
+      date: receipt.receiptDate,
+      participant: receipt.child
+        ? `${formatPersonName(receipt.child)} · Responsable: ${formatPersonName(receipt.user)}`
+        : formatPersonName(receipt.user),
+      email: receipt.child ? null : receipt.user.email,
+      concept: 'Recibo tradicional',
+      detail: 'Importe según el valor de la actividad',
+      reference: receipt.receipt ?? '—',
+      amount: selectedActivity?.price ?? 0,
+    })),
+  ].sort((left, right) => {
+    if (!left.date) return right.date ? 1 : 0;
+    if (!right.date) return -1;
+    return right.date.getTime() - left.date.getTime();
+  });
 
   const [expenses, professorExpenses]: [
     ActivityExpense[],
@@ -479,7 +582,8 @@ export default async function ActivityMovementsPage({
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {selectedActivity.monthlyPaymentCount} mensuales ·{' '}
-                {selectedActivity.sessionPaymentCount} por salida
+                {selectedActivity.sessionPaymentCount} por salida ·{' '}
+                {selectedActivity.legacyReceiptCount} recibos tradicionales
               </p>
             </div>
             <div className="rounded-2xl border bg-card p-4 shadow-sm">
@@ -547,7 +651,7 @@ export default async function ActivityMovementsPage({
                   href={`/accounting/movements/activities?activityId=${selectedActivity.id}${selectedGroupId ? `&groupId=${selectedGroupId}` : ''}&tab=income`}
                   prefetch={true}
                 >
-                  Ingresos ({payments.length})
+                  Ingresos ({incomeRows.length})
                 </Link>
               </Button>
               <Button
@@ -576,7 +680,7 @@ export default async function ActivityMovementsPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {payments.length === 0 ? (
+                    {incomeRows.length === 0 ? (
                       <tr>
                         <td
                           colSpan={5}
@@ -586,33 +690,32 @@ export default async function ActivityMovementsPage({
                         </td>
                       </tr>
                     ) : (
-                      payments.map((payment) => (
+                      incomeRows.map((payment) => (
                         <tr key={payment.id} className="align-top">
                           <td className="px-4 py-3">
-                            {formatAccountingDate(payment.paidAt)}
+                            {payment.date
+                              ? formatAccountingDate(payment.date)
+                              : 'Sin fecha'}
                           </td>
                           <td className="px-4 py-3">
                             <p className="font-medium text-foreground">
-                              {getPayerName(payment)}
+                              {payment.participant}
                             </p>
-                            {!payment.child && payment.user.email ? (
+                            {payment.email ? (
                               <p className="text-xs text-muted-foreground">
-                                {payment.user.email}
+                                {payment.email}
                               </p>
                             ) : null}
                           </td>
                           <td className="px-4 py-3">
                             <div className="space-y-1">
-                              <p>{getPaymentConcept(payment)}</p>
+                              <p>{payment.concept}</p>
                               <p className="text-xs text-muted-foreground">
-                                {paymentTypeLabels[payment.paymentType] ??
-                                  payment.paymentType}
+                                {payment.detail}
                               </p>
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            {payment.paymentReference}
-                          </td>
+                          <td className="px-4 py-3">{payment.reference}</td>
                           <td className="px-4 py-3 font-semibold">
                             {formatAmount(payment.amount)}
                           </td>

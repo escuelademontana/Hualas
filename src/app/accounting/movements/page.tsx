@@ -10,12 +10,8 @@ import {
   movementTypeLabel,
 } from '@/lib/accounting';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, Search, ReceiptText } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import PersonLink from '@/components/accounting/person-link';
-import {
-  buildAccountingMovementReceiptUrl,
-  buildManualPaymentReceiptUrl,
-} from '@/lib/blob-urls';
 import { buildAccountingSimilarityCondition } from '@/lib/accounting-search';
 import {
   buildManualPaymentHistoryActionHref,
@@ -55,7 +51,6 @@ type HistoryRow = {
   description: string;
   amount: number;
   receiptNumber: string | null;
-  receiptLabel: string | null;
   paymentStatus: string | null;
   personName: string | null;
   personEmail: string | null;
@@ -124,11 +119,6 @@ export default async function MovementsPage({
         m."description" AS "description",
         m."amount" AS "amount",
         m."receiptNumber" AS "receiptNumber",
-        CASE
-          WHEN m."receiptImage" IS NOT NULL THEN 'Ver'
-          WHEN m."receiptNumber" IS NOT NULL THEN m."receiptNumber"
-          ELSE NULL
-        END AS "receiptLabel",
         NULL::text AS "paymentStatus",
         concat_ws(' ', u."name", u."lastName") AS "personName",
         u."email" AS "personEmail",
@@ -149,10 +139,6 @@ export default async function MovementsPage({
           ELSE COALESCE(o."total", 0)
         END AS "amount",
         NULL::text AS "receiptNumber",
-        CASE
-          WHEN p."receiptUrl" IS NOT NULL THEN 'Ver'
-          ELSE NULL
-        END AS "receiptLabel",
         p."status"::text AS "paymentStatus",
         COALESCE(concat_ws(' ', ru."name", ru."lastName"), o."responsibleName") AS "personName",
         ru."email" AS "personEmail",
@@ -176,10 +162,6 @@ export default async function MovementsPage({
         a."name" AS "description",
         a."price" AS "amount",
         ap."receipt" AS "receiptNumber",
-        CASE
-          WHEN ap."receipt" IS NOT NULL THEN ap."receipt"
-          ELSE NULL
-        END AS "receiptLabel",
         NULL::text AS "paymentStatus",
         CASE
           WHEN c."id" IS NOT NULL THEN concat_ws(' ', c."name", c."lastName")
@@ -244,25 +226,16 @@ export default async function MovementsPage({
   const rows = historyRows.map((entry) => {
     let actionLabel = 'Ver';
     let actionHref = '/accounting';
-    let receiptHref: string | null = null;
 
     if (entry.origin === 'MOVEMENT') {
       actionLabel = 'Editar';
       actionHref = `/accounting/movements/${entry.id}/edit`;
-      receiptHref =
-        entry.receiptLabel === 'Ver'
-          ? buildAccountingMovementReceiptUrl(entry.id)
-          : null;
     } else if (entry.origin === 'MANUAL_PAYMENT') {
       actionLabel = 'Revisar';
       actionHref = buildManualPaymentHistoryActionHref({
         status: entry.paymentStatus ?? 'PENDING',
         search: entry.personEmail ?? entry.personName ?? entry.description,
       });
-      receiptHref =
-        entry.receiptLabel === 'Ver'
-          ? buildManualPaymentReceiptUrl(entry.id)
-          : null;
     } else {
       const searchPerson = entry.personName ?? entry.description;
       actionHref = `/accounting/payments?q=${encodeURIComponent(searchPerson)}&activity=${encodeURIComponent(
@@ -274,7 +247,6 @@ export default async function MovementsPage({
       ...entry,
       actionLabel,
       actionHref,
-      receiptHref,
     };
   });
 
@@ -389,7 +361,6 @@ export default async function MovementsPage({
               <th className="px-4 py-3 font-medium">Descripción</th>
               <th className="px-4 py-3 font-medium">Persona</th>
               <th className="px-4 py-3 font-medium">Monto</th>
-              <th className="px-4 py-3 font-medium">Recibo</th>
               <th className="px-4 py-3 font-medium">Acción</th>
             </tr>
           </thead>
@@ -397,7 +368,7 @@ export default async function MovementsPage({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={8}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
                   No hay movimientos con esos filtros.
@@ -460,25 +431,6 @@ export default async function MovementsPage({
                   </td>
                   <td className="px-4 py-3 font-semibold">
                     {formatAmount(entry.amount)}
-                  </td>
-                  <td className="px-4 py-3">
-                    {entry.receiptHref ? (
-                      <a
-                        href={entry.receiptHref}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-link hover:underline"
-                      >
-                        <ReceiptText className="h-4 w-4" />
-                        {entry.receiptLabel ?? 'Ver'}
-                      </a>
-                    ) : entry.receiptLabel ? (
-                      <span className="text-muted-foreground">
-                        {entry.receiptLabel}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
                   </td>
                   <td className="px-4 py-3">
                     <Button asChild variant="outline" className="px-3 py-2">

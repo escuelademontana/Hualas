@@ -7,15 +7,13 @@ import {
   formatAccountingDate,
   formatAmount,
   getAccountingManualPaymentAmount,
-  getAccountingChildProfileHref,
   getAccountingUserProfileHref,
-  formatPersonName,
   getAccountingPaymentDate,
   movementTypeClass,
   movementTypeLabel,
 } from '@/lib/accounting';
 import { Button } from '@/components/ui/button';
-import { ReceiptText, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import PersonLink from '@/components/accounting/person-link';
 import {
   buildAccountingMovementReceiptUrl,
@@ -31,6 +29,7 @@ import {
   type RecentAccountingEntry,
 } from '@/lib/accounting-dashboard';
 import MonthCloseButton from './month-close-button';
+import { getAccountingIncomeEntries } from '@/lib/accounting-income-service';
 
 function startOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -64,8 +63,7 @@ export default async function AccountingDashboardPage({
   const [
     monthMovements,
     recentMovements,
-    monthPayments,
-    approvedManualPayments,
+    monthIncomeEntries,
     recentManualPayments,
     verifiedManualPaymentsCount,
     pendingManualPaymentsCount,
@@ -90,48 +88,11 @@ export default async function AccountingDashboardPage({
         },
       },
     }),
-    prisma.activityParticipant.findMany({
-      where: {
-        receipt: { not: null },
-        receiptDate: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
-      },
-      orderBy: { receiptDate: 'desc' },
-      include: {
-        activity: { select: { name: true, price: true } },
-        user: { select: { id: true, name: true, lastName: true } },
-        child: {
-          select: { id: true, userId: true, name: true, lastName: true },
-        },
-      },
-    }),
+    getAccountingIncomeEntries({ from: monthStart, to: monthEnd }),
     prisma.payment.findMany({
       where: {
         provider: 'MANUAL_TRANSFER',
-        status: 'APPROVED',
-      },
-      select: {
-        id: true,
-        amount: true,
-        payerName: true,
-        receiptUrl: true,
-        order: {
-          select: {
-            responsibleUserId: true,
-            responsibleName: true,
-            total: true,
-          },
-        },
-        paidAt: true,
-        updatedAt: true,
-        createdAt: true,
-      },
-    }),
-    prisma.payment.findMany({
-      where: {
-        provider: 'MANUAL_TRANSFER',
+        status: 'PENDING',
       },
       orderBy: { createdAt: 'desc' },
       take: 10,
@@ -242,19 +203,21 @@ export default async function AccountingDashboardPage({
       }),
   ]);
 
-  const manualIncome = approvedManualPayments
-    .filter((payment) => {
-      const paymentDate = getAccountingPaymentDate(payment);
-      return paymentDate
-        ? paymentDate >= monthStart && paymentDate <= monthEnd
-        : false;
-    })
-    .reduce(
-      (sum, payment) => sum + getAccountingManualPaymentAmount(payment),
-      0
-    );
-  const totalMp = monthPayments.reduce(
-    (sum, payment) => sum + payment.activity.price,
+  const manualIncome = monthIncomeEntries
+    .filter((entry) => entry.provider === 'MANUAL_TRANSFER')
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const totalMp = monthIncomeEntries
+    .filter((entry) => entry.provider === 'MERCADO_PAGO')
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const otherCollectedIncome = monthIncomeEntries
+    .filter(
+      (entry) =>
+        entry.provider !== 'MANUAL_TRANSFER' &&
+        entry.provider !== 'MERCADO_PAGO'
+    )
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const collectedIncome = monthIncomeEntries.reduce(
+    (sum, entry) => sum + entry.amount,
     0
   );
   const totalMovementIncome = monthMovements
@@ -268,7 +231,7 @@ export default async function AccountingDashboardPage({
     0
   );
   const totalExpense = totalMovementExpense + totalProfessorExpense;
-  const totalIncome = totalMovementIncome + manualIncome + totalMp;
+  const totalIncome = totalMovementIncome + collectedIncome;
   const netBalance = totalIncome - totalExpense;
   const recentMovementEntries: RecentAccountingEntry[] = recentMovements.map(
     (movement) => ({
@@ -287,7 +250,7 @@ export default async function AccountingDashboardPage({
       actionHref: `/accounting/movements/${movement.id}/edit`,
     })
   );
-  const recentManualPaymentEntries = recentManualPayments.reduce<
+  const recentPendingManualPaymentEntries = recentManualPayments.reduce<
     RecentAccountingEntry[]
   >((entries, payment) => {
     const paymentDate = getAccountingPaymentDate(payment);
@@ -323,34 +286,51 @@ export default async function AccountingDashboardPage({
 
     return entries;
   }, []);
-  const recentMpPaymentEntries: RecentAccountingEntry[] = monthPayments.map(
-    (payment) => ({
-      id: payment.id,
-      date: payment.receiptDate ?? new Date(0),
-      origin: 'MP_PAYMENT',
-      type: 'INCOME',
-      category: 'Mercado Pago',
-      description: `${payment.activity.name} · ${formatPersonName(
-        payment.child ?? payment.user
-      )}`,
-      amount: payment.activity.price,
-      receiptLabel: payment.receipt ? 'Con recibo' : null,
-      receiptHref: null,
-      actionLabel: 'Ver',
-      actionHref: '/accounting/payments',
-      personHref: payment.child
-        ? getAccountingChildProfileHref(payment.user.id, payment.child.id)
-        : getAccountingUserProfileHref(payment.user.id),
-    })
-  );
+  const recentCollectedIncomeEntries: RecentAccountingEntry[] =
+    monthIncomeEntries.map((entry) => {
+      const origin =
+        entry.provider === 'MANUAL_TRANSFER'
+          ? 'MANUAL_PAYMENT'
+          : entry.provider === 'MERCADO_PAGO'
+            ? 'MP_PAYMENT'
+            : 'OTHER_INCOME';
+      const paymentId = entry.id.startsWith('payment:')
+        ? entry.id.slice('payment:'.length)
+        : null;
+      const receiptHref =
+        entry.provider === 'MANUAL_TRANSFER' && entry.receiptUrl && paymentId
+          ? buildManualPaymentReceiptUrl(paymentId)
+          : null;
+
+      return {
+        id: entry.id,
+        date: entry.date,
+        origin,
+        type: 'INCOME',
+        category: entry.category,
+        description: entry.description,
+        amount: entry.amount,
+        receiptLabel: receiptHref
+          ? 'Ver'
+          : entry.reference
+            ? 'Con referencia'
+            : null,
+        receiptHref,
+        actionLabel: 'Ver',
+        actionHref:
+          entry.provider === 'MERCADO_PAGO'
+            ? '/accounting/payments'
+            : '/accounting/reports',
+      };
+    });
   const recentProfessorPaymentEntries = buildProfessorPaymentDashboardEntries(
     recentProfessorPayments
   );
   const searchTerm = searchParams?.q?.trim() ?? '';
   const recentAccountingEntries: RecentAccountingEntry[] = [
     ...recentMovementEntries,
-    ...recentManualPaymentEntries,
-    ...recentMpPaymentEntries,
+    ...recentPendingManualPaymentEntries,
+    ...recentCollectedIncomeEntries,
     ...recentProfessorPaymentEntries,
   ]
     .sort((a, b) => b.date.getTime() - a.date.getTime())
@@ -385,7 +365,7 @@ export default async function AccountingDashboardPage({
           {
             label: 'Ingresos del mes',
             value: formatAmount(totalIncome),
-            helper: 'Incluye movimientos, pagos manuales y MP',
+            helper: 'Incluye pagos, cuotas y otros ingresos registrados',
           },
           {
             label: 'Egresos del mes',
@@ -408,6 +388,11 @@ export default async function AccountingDashboardPage({
             label: 'Cobrado por MP',
             value: formatAmount(totalMp),
             helper: 'Pagos aprobados del mes',
+          },
+          {
+            label: 'Cuotas y otros ingresos',
+            value: formatAmount(otherCollectedIncome),
+            helper: 'Cuotas sociales y otros medios de cobro',
           },
           {
             label: 'Manuales pendientes',
@@ -505,7 +490,6 @@ export default async function AccountingDashboardPage({
                   <th className="py-2 pr-4 font-medium">Categoría</th>
                   <th className="py-2 pr-4 font-medium">Descripción</th>
                   <th className="py-2 pr-4 font-medium">Monto</th>
-                  <th className="py-2 pr-4 font-medium">Recibo</th>
                   <th className="py-2 pr-4 font-medium">Acción</th>
                 </tr>
               </thead>
@@ -513,7 +497,7 @@ export default async function AccountingDashboardPage({
                 {recentAccountingEntries.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={7}
                       className="py-10 text-center text-muted-foreground"
                     >
                       No hay movimientos cargados.
@@ -532,7 +516,9 @@ export default async function AccountingDashboardPage({
                             ? 'Pago manual'
                             : entry.origin === 'MP_PAYMENT'
                               ? 'Mercado Pago'
-                              : 'Factura profesor'}
+                              : entry.origin === 'OTHER_INCOME'
+                                ? entry.category
+                                : 'Factura profesor'}
                       </td>
                       <td className="py-3 pr-4">
                         <span
@@ -563,25 +549,6 @@ export default async function AccountingDashboardPage({
                       </td>
                       <td className="py-3 pr-4 font-medium">
                         {formatAmount(entry.amount)}
-                      </td>
-                      <td className="py-3 pr-4">
-                        {entry.receiptHref ? (
-                          <a
-                            href={entry.receiptHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-link hover:underline"
-                          >
-                            <ReceiptText className="h-4 w-4" />
-                            {entry.receiptLabel ?? 'Ver'}
-                          </a>
-                        ) : entry.receiptLabel ? (
-                          <span className="text-muted-foreground">
-                            {entry.receiptLabel}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
                       </td>
                       <td className="py-3 pr-4">
                         <Button asChild variant="outline" className="px-3 py-2">

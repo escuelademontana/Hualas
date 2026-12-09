@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isAccountingRole } from '@/lib/accounting';
@@ -25,6 +26,8 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
       { status: result.status }
     );
   }
+
+  revalidatePath('/accounting', 'layout');
 
   return NextResponse.json(result.payment);
 }

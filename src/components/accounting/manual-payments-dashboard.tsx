@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ManualPaymentDetail from '@/components/accounting/manual-payment-detail';
 import PersonLink from '@/components/accounting/person-link';
@@ -38,6 +38,16 @@ export default function ManualPaymentsDashboard({
   );
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  useEffect(() => {
+    setItems(payments);
+    setSelectedId((current) => {
+      if (current && payments.some((payment) => payment.id === current)) {
+        return current;
+      }
+      return payments[0]?.id ?? null;
+    });
+  }, [payments]);
+
   const selectedPayment = useMemo(
     () => items.find((payment) => payment.id === selectedId) ?? null,
     [items, selectedId]
@@ -67,6 +77,8 @@ export default function ManualPaymentsDashboard({
       );
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
+        status?: ManualPaymentSummary['status'];
+        paidAt?: string | null;
       };
 
       if (!response.ok) {
@@ -75,8 +87,8 @@ export default function ManualPaymentsDashboard({
 
       updatePayment(paymentId, (payment) => ({
         ...payment,
-        status: 'APPROVED',
-        paidAt: new Date(),
+        status: body.status ?? 'APPROVED',
+        paidAt: body.paidAt ? new Date(body.paidAt) : new Date(),
         accountantComments: payment.accountantComments,
       }));
       toast({

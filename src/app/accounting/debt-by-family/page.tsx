@@ -12,6 +12,8 @@ import {
 import { normalizeSocialFeeAmount } from '@/lib/social-fee';
 import { Button } from '@/components/ui/button';
 import PersonLink from '@/components/accounting/person-link';
+import { matchesAccountingSearch } from '@/lib/accounting-search';
+import { Search } from 'lucide-react';
 
 const CHARGES_PAGE_SIZE = 20;
 const PAYMENTS_PAGE_SIZE = 12;
@@ -59,6 +61,7 @@ function statusClass(status: string) {
 }
 
 type SearchParams = {
+  q?: string;
   chargesPage?: string;
   paymentsPage?: string;
 };
@@ -74,6 +77,7 @@ export default async function DebtByFamilyPage({
   searchParams: SearchParams;
 }) {
   await getServerSession(authOptions);
+  const q = searchParams.q?.trim() ?? '';
   const chargesPage = parsePage(searchParams.chargesPage);
   const paymentsPage = parsePage(searchParams.paymentsPage);
   const chargesOffset = (chargesPage - 1) * CHARGES_PAGE_SIZE;
@@ -367,6 +371,23 @@ export default async function DebtByFamilyPage({
   });
 
   const totalDebt = sortedFamilies.reduce((sum, row) => sum + row.totalDebt, 0);
+  const visibleFamilies = q
+    ? sortedFamilies.filter(({ family, responsible }) =>
+        matchesAccountingSearch(q, [
+          family.name,
+          family.responsibleName,
+          family.responsibleEmail,
+          responsible?.name,
+          responsible?.lastName,
+          responsible?.email,
+          ...family.members.flatMap(({ member }) => [
+            member.name,
+            member.lastName,
+            member.email,
+          ]),
+        ])
+      )
+    : sortedFamilies;
   const partiallyPaidOrders = orders.filter(
     (order) => order.status === 'PARTIALLY_PAID'
   );
@@ -382,6 +403,7 @@ export default async function DebtByFamilyPage({
 
   function pageHref(nextChargesPage: number, nextPaymentsPage: number) {
     const params = new URLSearchParams();
+    if (q) params.set('q', q);
     if (nextChargesPage > 1) {
       params.set('chargesPage', String(nextChargesPage));
     }
@@ -443,6 +465,36 @@ export default async function DebtByFamilyPage({
           </p>
         </div>
 
+        <form className="grid gap-3 rounded-xl border bg-muted/10 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <label className="space-y-1 text-sm">
+            <span className="font-medium">Buscar persona o familia</span>
+            <input
+              type="search"
+              name="q"
+              defaultValue={q}
+              placeholder="Nombre, apellido, correo o familia"
+              className="h-10 w-full rounded-md border bg-background px-3 focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </label>
+          <Button type="submit">
+            <Search className="mr-2 h-4 w-4" />
+            Buscar
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/accounting/debt-by-family" prefetch={true}>
+              Limpiar
+            </Link>
+          </Button>
+          <p className="text-xs text-muted-foreground sm:col-span-3">
+            Busca responsables e integrantes por nombre o correo, acepta tildes
+            y errores de tipeo. {visibleFamilies.length} familia
+            {visibleFamilies.length === 1 ? '' : 's'} encontrada
+            {visibleFamilies.length === 1 ? '' : 's'}.
+          </p>
+          <input type="hidden" name="chargesPage" value="1" />
+          <input type="hidden" name="paymentsPage" value="1" />
+        </form>
+
         <div className="overflow-x-auto rounded-xl border">
           <table className="min-w-full text-sm">
             <thead className="border-b bg-muted/20 text-left text-muted-foreground">
@@ -456,17 +508,19 @@ export default async function DebtByFamilyPage({
               </tr>
             </thead>
             <tbody className="divide-y">
-              {sortedFamilies.length === 0 ? (
+              {visibleFamilies.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
                     className="px-4 py-10 text-center text-muted-foreground"
                   >
-                    No hay familias registradas.
+                    {q
+                      ? 'No se encontraron familias con ese criterio.'
+                      : 'No hay familias registradas.'}
                   </td>
                 </tr>
               ) : (
-                sortedFamilies.map(
+                visibleFamilies.map(
                   ({
                     family,
                     responsible,

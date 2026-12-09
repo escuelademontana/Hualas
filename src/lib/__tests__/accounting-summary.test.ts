@@ -1,11 +1,38 @@
 import {
+  buildAccountingCashboxTotals,
   buildAccountingCategoryTotals,
   buildAccountingReportEntries,
+  filterAccountingReportEntriesByCashbox,
   summarizeAccounting,
 } from '../accounting-summary';
 import { getAccountingPaymentDate } from '../accounting';
 
 describe('accounting summary helpers', () => {
+  it('includes additional reconciled income sources in total income and balance', () => {
+    const summary = summarizeAccounting({
+      movements: [],
+      manualPayments: [],
+      mpPayments: [],
+      additionalIncome: [
+        {
+          id: 'income-social-fee',
+          date: '2026-05-03T12:00:00.000Z',
+          source: 'Cuota social',
+          category: 'Cuotas sociales',
+          description: 'Socio · Cuota social',
+          amount: 850000,
+        },
+      ],
+    });
+
+    expect(summary).toMatchObject({
+      additionalIncome: 850000,
+      totalIncome: 850000,
+      totalExpense: 0,
+      netBalance: 850000,
+    });
+  });
+
   it('counts manual payments and Mercado Pago as income and expenses only from movements', () => {
     const summary = summarizeAccounting({
       movements: [
@@ -54,6 +81,7 @@ describe('accounting summary helpers', () => {
       manualIncome: 400,
       mpIncome: 600,
       professorExpense: 0,
+      additionalIncome: 0,
       totalIncome: 2000,
       totalExpense: 250,
       netBalance: 1750,
@@ -151,6 +179,68 @@ describe('accounting summary helpers', () => {
       'Mercado Pago': { income: 600, expense: 0 },
       Salarios: { income: 0, expense: 250 },
     });
+  });
+
+  it('groups income and expenses by their assigned cashbox', () => {
+    const totals = buildAccountingCashboxTotals([
+      {
+        cashboxId: 'club',
+        cashboxName: 'Caja social / club',
+        type: 'INCOME',
+        amount: 1000,
+      },
+      {
+        cashboxId: 'activity-1',
+        cashboxName: 'Trekking',
+        type: 'INCOME',
+        amount: 2000,
+      },
+      {
+        cashboxId: 'activity-1',
+        cashboxName: 'Trekking',
+        type: 'EXPENSE',
+        amount: 500,
+      },
+    ]);
+
+    expect(totals).toEqual({
+      club: { name: 'Caja social / club', income: 1000, expense: 0 },
+      'activity-1': { name: 'Trekking', income: 2000, expense: 500 },
+    });
+  });
+
+  it('filters report entries to one selected activity cashbox', () => {
+    const entries = [
+      {
+        id: 'activity-income',
+        date: '2026-05-01T12:00:00.000Z',
+        source: 'Pago de actividad',
+        type: 'INCOME' as const,
+        category: 'Actividades',
+        description: 'Inscripción',
+        amount: 2000,
+        reference: null,
+        cashboxId: 'activity-1',
+        cashboxName: 'Trekking',
+      },
+      {
+        id: 'club-income',
+        date: '2026-05-01T12:00:00.000Z',
+        source: 'Cuota social',
+        type: 'INCOME' as const,
+        category: 'Cuotas sociales',
+        description: 'Cuota',
+        amount: 1000,
+        reference: null,
+        cashboxId: 'club',
+        cashboxName: 'Caja social / club',
+      },
+    ];
+
+    expect(
+      filterAccountingReportEntriesByCashbox(entries, 'activity-1')
+    ).toEqual([entries[0]]);
+    expect(filterAccountingReportEntriesByCashbox(entries)).toEqual(entries);
   });
 
   it('falls back to updatedAt or createdAt for manual payment dates', () => {

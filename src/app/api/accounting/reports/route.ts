@@ -3,17 +3,16 @@ import { Prisma } from '@prisma/client';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import {
-  getAccountingManualPaymentAmount,
-  getAccountingPaymentDate,
-  isAccountingRole,
-} from '@/lib/accounting';
+import { isAccountingRole } from '@/lib/accounting';
 import {
   buildAccountingReportEntries,
+  buildAccountingCashboxTotals,
   buildAccountingCategoryTotals,
-  summarizeAccounting,
+  filterAccountingReportEntriesByCashbox,
   type ProfessorPaymentLike,
+  splitAccountingIncomeEntries,
 } from '@/lib/accounting-summary';
+import { getAccountingIncomeEntries } from '@/lib/accounting-income-service';
 
 function parseDateInput(value: string, endOfDay = false) {
   const [year, month, day] = value.split('-').map((part) => Number(part));
@@ -33,6 +32,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const from = searchParams.get('from');
   const to = searchParams.get('to');
+  const activityId = searchParams.get('activityId');
 
   const fromDate = from ? parseDateInput(from) : null;
   const toDate = to ? parseDateInput(to, true) : null;
@@ -41,56 +41,16 @@ export async function GET(request: Request) {
   if (toDate) dateFilter.lte = toDate;
   const hasDateFilter = Boolean(fromDate || toDate);
 
-  const [movements, manualPayments, mpPayments, paidProfessorPayments] =
+  const [movements, incomeEntries, paidProfessorPayments, activities] =
     await Promise.all([
       prisma.accountingMovement.findMany({
         where: hasDateFilter ? { date: dateFilter } : undefined,
         orderBy: { date: 'desc' },
+        include: { activity: { select: { id: true, name: true } } },
       }),
-      prisma.payment.findMany({
-        where: {
-          provider: 'MANUAL_TRANSFER',
-          status: 'APPROVED',
-        },
-        orderBy: { paidAt: 'desc' },
-        select: {
-          id: true,
-          paidAt: true,
-          updatedAt: true,
-          createdAt: true,
-          amount: true,
-          receiptUrl: true,
-          payerName: true,
-          order: {
-            select: {
-              responsibleName: true,
-              responsibleEmail: true,
-              total: true,
-              items: {
-                select: {
-                  description: true,
-                  billableConcept: {
-                    select: {
-                      code: true,
-                    },
-                  },
-                  activity: { select: { name: true } },
-                },
-              },
-            },
-          },
-        },
-      }),
-      prisma.activityParticipant.findMany({
-        where: {
-          receipt: { not: null },
-          ...(hasDateFilter ? { receiptDate: dateFilter } : {}),
-        },
-        include: {
-          activity: { select: { name: true, price: true } },
-          user: { select: { name: true, lastName: true } },
-          child: { select: { name: true, lastName: true } },
-        },
+      getAccountingIncomeEntries({
+        from: fromDate ?? undefined,
+        to: toDate ?? undefined,
       }),
       prisma.professorPayment.findMany({
         where: {
@@ -99,44 +59,20 @@ export async function GET(request: Request) {
         },
         orderBy: { paidAt: 'desc' },
         include: {
+          activity: { select: { id: true, name: true } },
           professorProfile: {
             include: { user: { select: { name: true, lastName: true } } },
           },
         },
       }),
+      prisma.activity.findMany({
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
     ]);
 
-  const manualIncomePayments = manualPayments
-    .filter((payment) => {
-      const paymentDate = getAccountingPaymentDate(payment);
-      if (!paymentDate) return false;
-      if (!hasDateFilter) return true;
-      if (fromDate && paymentDate < fromDate) return false;
-      if (toDate && paymentDate > toDate) return false;
-      return true;
-    })
-    .map((payment) => ({
-      id: payment.id,
-      paidAt: payment.paidAt ?? payment.updatedAt ?? payment.createdAt,
-      amount: getAccountingManualPaymentAmount(payment),
-      customerName: payment.payerName ?? payment.order.responsibleName,
-      activities: payment.order.items
-        .filter((item) => item.billableConcept.code === 'ACTIVITY_FEE')
-        .map((item) => item.activity?.name ?? item.description)
-        .filter((name): name is string => Boolean(name)),
-      receiptUrl: payment.receiptUrl,
-    }));
-
-  const reportMpPayments = mpPayments.map((payment) => ({
-    id: payment.id,
-    receiptDate: payment.receiptDate,
-    amount: payment.activity.price,
-    participantName: payment.child
-      ? `${payment.child.name} ${payment.child.lastName ?? ''}`.trim()
-      : `${payment.user.name ?? ''} ${payment.user.lastName ?? ''}`.trim(),
-    activityName: payment.activity.name,
-    receipt: payment.receipt,
-  }));
+  const { manualPayments, mpPayments, additionalIncome } =
+    splitAccountingIncomeEntries(incomeEntries);
 
   const reportProfessorPayments: ProfessorPaymentLike[] =
     paidProfessorPayments.map((p) => ({
@@ -146,46 +82,66 @@ export async function GET(request: Request) {
       professorName:
         `${p.professorProfile.user.name ?? ''} ${p.professorProfile.user.lastName ?? ''}`.trim() ||
         'Profesor',
+      activityId: p.activityId,
+      activityName: p.activity?.name ?? null,
     }));
 
-  const summary = summarizeAccounting({
+  const allEntries = buildAccountingReportEntries({
     movements,
-    manualPayments: manualIncomePayments,
-    mpPayments: reportMpPayments,
+    manualPayments,
+    mpPayments,
     professorPayments: reportProfessorPayments,
+    additionalIncome,
   });
-  const entries = buildAccountingReportEntries({
-    movements,
-    manualPayments: manualIncomePayments,
-    mpPayments: reportMpPayments,
-    professorPayments: reportProfessorPayments,
-  });
-
-  const totalMp = summary.mpIncome;
+  const entries = filterAccountingReportEntriesByCashbox(
+    allEntries,
+    activityId
+  );
+  const summary = entries.reduce(
+    (totals, entry) => {
+      if (entry.type === 'INCOME') totals.totalIncome += entry.amount;
+      else totals.totalExpense += entry.amount;
+      if (entry.source === 'Pago manual') {
+        totals.totalManualPayments += entry.amount;
+      }
+      if (entry.source === 'Mercado Pago') totals.totalMp += entry.amount;
+      if (entry.source === 'Pago a profesor') {
+        totals.totalProfessorExpense += entry.amount;
+      }
+      return totals;
+    },
+    {
+      totalIncome: 0,
+      totalExpense: 0,
+      totalManualPayments: 0,
+      totalMp: 0,
+      totalProfessorExpense: 0,
+    }
+  );
 
   const byCategory = buildAccountingCategoryTotals(entries);
+  const byCashbox = buildAccountingCashboxTotals(entries);
+  const filteredMpPayments = activityId
+    ? mpPayments.filter((payment) => payment.cashboxId === activityId)
+    : mpPayments;
 
   return NextResponse.json({
     totalIncome: summary.totalIncome,
     totalExpense: summary.totalExpense,
-    netBalance: summary.netBalance,
-    totalManualPayments: summary.manualIncome,
-    totalMp,
-    totalProfessorExpense: summary.professorExpense,
+    netBalance: summary.totalIncome - summary.totalExpense,
+    totalManualPayments: summary.totalManualPayments,
+    totalMp: summary.totalMp,
+    totalProfessorExpense: summary.totalProfessorExpense,
     byCategory,
-    manualPayments: manualIncomePayments,
+    byCashbox,
+    activities,
+    manualPayments,
     professorPayments: reportProfessorPayments,
-    mpPayments: mpPayments.map((p) => ({
-      id: p.id,
-      receiptDate: p.receiptDate,
-      receipt: p.receipt,
-      activityName: p.activity.name,
-      amount: p.activity.price,
-      participantName: p.child
-        ? `${p.child.name} ${p.child.lastName ?? ''}`.trim()
-        : `${p.user.name ?? ''} ${p.user.lastName ?? ''}`.trim(),
-    })),
-    movements,
+    mpPayments: filteredMpPayments,
+    additionalIncome,
+    movements: activityId
+      ? movements.filter((movement) => movement.activityId === activityId)
+      : movements,
     entries,
   });
 }

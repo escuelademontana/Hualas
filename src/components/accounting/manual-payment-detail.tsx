@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ZoomIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import AuditTrail, { type AuditTrailEntry } from '@/components/audit-trail';
@@ -28,6 +29,18 @@ export default function ManualPaymentDetail({
   busy,
 }: ManualPaymentDetailProps) {
   const [comment, setComment] = useState('');
+  const [proofOpen, setProofOpen] = useState(false);
+  const [proofZoom, setProofZoom] = useState(1);
+
+  useEffect(() => {
+    if (!proofOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProofOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [proofOpen]);
 
   const auditTrail = useMemo<AuditTrailEntry[]>(() => {
     if (!payment) return [];
@@ -115,12 +128,26 @@ export default function ManualPaymentDetail({
                   className="h-80 w-full"
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={payment.receiptUrl}
-                  alt="Comprobante de pago"
-                  className="h-80 w-full object-contain bg-background"
-                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProofZoom(1);
+                    setProofOpen(true);
+                  }}
+                  className="group relative block h-80 w-full bg-background"
+                  aria-label="Ampliar comprobante de pago"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={payment.receiptUrl}
+                    alt="Comprobante de pago"
+                    className="h-full w-full object-contain"
+                  />
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-medium text-white">
+                    <ZoomIn className="h-4 w-4" aria-hidden="true" />
+                    Ampliar
+                  </span>
+                </button>
               )
             ) : (
               <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
@@ -261,6 +288,73 @@ export default function ManualPaymentDetail({
         <h4 className="text-sm font-semibold">Auditoría</h4>
         <AuditTrail entries={auditTrail} />
       </section>
+
+      {proofOpen && payment.receiptUrl && !proofIsPdf ? (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-black/90 p-3 text-white sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Comprobante de pago ampliado"
+          onClick={() => setProofOpen(false)}
+        >
+          <div
+            className="flex shrink-0 items-center justify-between gap-3 pb-3"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p className="truncate text-sm font-medium">Comprobante de pago</p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="border-white/40 text-white hover:bg-white/10"
+                disabled={proofZoom <= 0.75}
+                onClick={() =>
+                  setProofZoom((zoom) => Math.max(0.75, zoom - 0.25))
+                }
+                aria-label="Alejar comprobante"
+              >
+                −
+              </Button>
+              <span className="min-w-12 text-center text-sm tabular-nums">
+                {Math.round(proofZoom * 100)}%
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="border-white/40 text-white hover:bg-white/10"
+                disabled={proofZoom >= 3}
+                onClick={() => setProofZoom((zoom) => Math.min(3, zoom + 0.25))}
+                aria-label="Ampliar comprobante"
+              >
+                +
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="border-white/40 text-white hover:bg-white/10"
+                onClick={() => setProofOpen(false)}
+              >
+                Cerrar
+              </Button>
+            </div>
+          </div>
+          <div
+            className="flex min-h-0 flex-1 items-center justify-center overflow-auto"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={payment.receiptUrl}
+              alt="Comprobante de pago ampliado"
+              className="max-h-[78vh] max-w-[90vw] object-contain transition-transform duration-150"
+              style={{ transform: `scale(${proofZoom})` }}
+            />
+          </div>
+          <p className="shrink-0 pt-2 text-center text-xs text-white/70">
+            Usá + y − para ajustar el zoom. Presioná Escape para cerrar.
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

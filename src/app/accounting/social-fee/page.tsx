@@ -1,4 +1,4 @@
-import { BillableConceptCode, MovementType } from '@prisma/client';
+import { BillableConceptCode } from '@prisma/client';
 import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
@@ -11,6 +11,7 @@ import {
   isAccountingRole,
 } from '@/lib/accounting';
 import { normalizeSocialFeeAmount } from '@/lib/social-fee';
+import { calculateClubCashboxBalance } from '@/lib/accounting-cashboxes';
 import PersonLink from '@/components/accounting/person-link';
 import { Button } from '@/components/ui/button';
 import { matchesAccountingSearch } from '@/lib/accounting-search';
@@ -100,14 +101,13 @@ export default async function SocialFeePage({
     1
   );
 
-  const periodStart = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
   const periodEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
 
   const [
     concept,
     members,
-    socialFeeExpenseMovements,
-    previousMonthCloses,
+    clubCashboxMovements,
+    clubCashboxSocialFeePayments,
     payments,
   ] = await Promise.all([
     prisma.billableConcept.findUnique({
@@ -140,45 +140,32 @@ export default async function SocialFeePage({
 
     prisma.accountingMovement.findMany({
       where: {
-        type: MovementType.EXPENSE,
         date: {
-          gte: periodStart,
           lte: periodEnd,
         },
-        OR: [
-          {
-            category: {
-              contains: 'cuota social',
-              mode: 'insensitive',
-            },
-          },
-          {
-            description: {
-              contains: 'cuota social',
-              mode: 'insensitive',
-            },
-          },
-        ],
+        activityId: null,
       },
       select: {
         amount: true,
+        date: true,
+        type: true,
+        activityId: true,
       },
     }),
-    prisma.accountingMonthClose.findMany({
+    prisma.socialFeePayment.findMany({
       where: {
         OR: [
           { periodYear: { lt: year } },
           {
             periodYear: year,
-            periodMonth: { lt: month },
+            periodMonth: { lte: month },
           },
         ],
       },
-      orderBy: [{ periodYear: 'asc' }, { periodMonth: 'asc' }],
       select: {
         periodMonth: true,
         periodYear: true,
-        positiveBalance: true,
+        amount: true,
       },
     }),
     prisma.socialFeePayment.findMany({
@@ -316,16 +303,12 @@ export default async function SocialFeePage({
     (sum, person) => sum + person.amount,
     0
   );
-  const socialFeeExpenseAmount = socialFeeExpenseMovements.reduce(
-    (sum, movement) => sum + movement.amount,
-    0
-  );
-  const previousSocialFeeCash = previousMonthCloses.reduce(
-    (sum, close) => sum + Math.max(close.positiveBalance, 0),
-    0
-  );
-  const socialFeeCashAmount =
-    collectedAmount - socialFeeExpenseAmount + previousSocialFeeCash;
+  const clubCashbox = calculateClubCashboxBalance({
+    socialFeePayments: clubCashboxSocialFeePayments,
+    movements: clubCashboxMovements,
+    month,
+    year,
+  });
   const expectedAmount = people.length * socialFeeAmount;
   const visiblePaidRangeLabel =
     paidPeople.length === 0
@@ -356,11 +339,13 @@ export default async function SocialFeePage({
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         {[
           {
-            label: 'Caja',
-            value: formatAmount(socialFeeCashAmount),
-            helper: `${formatAmount(collectedAmount)} - ${formatAmount(
-              socialFeeExpenseAmount
-            )} + ${formatAmount(previousSocialFeeCash)}`,
+            label: 'Caja del club',
+            value: formatAmount(clubCashbox.balance),
+            helper: `${formatAmount(clubCashbox.socialFeeIncome)} en cuotas + ${formatAmount(
+              clubCashbox.clubIncome
+            )} otros ingresos - ${formatAmount(
+              clubCashbox.clubExpenses
+            )} en gastos del club, acumulado al ${formatPeriodLabel(month, year)}`,
           },
           {
             label: 'Pagos registrados',
