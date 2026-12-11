@@ -116,7 +116,91 @@ export async function hasSocialFeeForPeriod({
     select: { id: true },
   });
 
-  return Boolean(existing);
+  if (existing) return true;
+
+  const approvedPayments = await prisma.payment.findMany({
+    where: {
+      status: 'APPROVED',
+      order: {
+        status: 'PAID',
+        items: {
+          some: {
+            periodMonth: month,
+            periodYear: year,
+            billableConcept: { code: BillableConceptCode.SOCIAL_FEE },
+          },
+        },
+      },
+    },
+    select: { rawData: true },
+  });
+
+  return approvedPayments.some((payment) =>
+    getSocialFeePaymentLinesFromRawData(payment.rawData).some(
+      (line) =>
+        line.userId === effectiveUserId &&
+        line.childId === (childId ?? null) &&
+        line.month === month &&
+        line.year === year
+    )
+  );
+}
+
+export function getSocialFeePaymentLinesFromRawData(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const rawLines = (value as { socialFeePaymentLines?: unknown })
+    .socialFeePaymentLines;
+  if (typeof rawLines === 'string') return parseSocialFeePaymentLines(rawLines);
+  if (!Array.isArray(rawLines)) return [];
+  return parseSocialFeePaymentLines(JSON.stringify(rawLines));
+}
+
+export async function getApprovedSocialFeePaymentLines({
+  userIds,
+  periods,
+}: {
+  userIds?: string[];
+  periods?: SocialFeePeriod[];
+} = {}) {
+  const payments = await prisma.payment.findMany({
+    where: {
+      status: 'APPROVED',
+      order: {
+        status: 'PAID',
+        items: {
+          some: {
+            billableConcept: { code: BillableConceptCode.SOCIAL_FEE },
+            ...(periods?.length
+              ? {
+                  OR: periods.map(({ month, year }) => ({
+                    periodMonth: month,
+                    periodYear: year,
+                  })),
+                }
+              : {}),
+          },
+        },
+      },
+    },
+    select: {
+      id: true,
+      amount: true,
+      paidAt: true,
+      createdAt: true,
+      rawData: true,
+      order: { select: { paidAt: true } },
+    },
+  });
+
+  return payments
+    .flatMap((payment) =>
+      getSocialFeePaymentLinesFromRawData(payment.rawData).map((line) => ({
+        ...line,
+        paymentId: payment.id,
+        date: payment.paidAt ?? payment.order.paidAt ?? payment.createdAt,
+      }))
+    )
+    .filter((line) => !userIds?.length || userIds.includes(line.userId));
 }
 
 export function normalizeSocialFeeParticipant({

@@ -57,6 +57,8 @@ model User {
   ordersAsResponsible         Order[]                      @relation("OrderResponsible")
   orderItems                  OrderItem[]                  @relation("OrderItemMember")
   socialFeePayments           SocialFeePayment[]
+  socialFeeIntimations        SocialFeeIntimation[]        @relation("SocialFeeIntimationRecipient")
+  socialFeeIntimationsCreated SocialFeeIntimation[]        @relation("SocialFeeIntimationCreatedBy")
   pickupNoticesCreated        PickupNotice[]               @relation("PickupNoticeCreator")
   pickupNoticesAsAlternate    PickupNotice[]               @relation("PickupNoticeAlternatePerson")
   pickupNoticeAcknowledgments PickupNoticeAcknowledgment[]
@@ -458,6 +460,7 @@ model Child {
   activityParticipants        ActivityParticipant[]
   activityParticipantPayments ActivityParticipantPayment[]
   socialFeePayments           SocialFeePayment[]
+  socialFeeIntimations        SocialFeeIntimation[]
   pickupNotices               PickupNotice[]
   transportReservations       TransportReservation[]
 }
@@ -614,6 +617,33 @@ model SocialFeePayment {
 
   @@unique([userId, childId, periodMonth, periodYear])
   @@index([periodYear, periodMonth])
+}
+
+model SocialFeeIntimation {
+  id                            String    @id @default(cuid())
+  userId                        String
+  childId                       String?
+  unpaidPeriods                 Json
+  memberNameSnapshot            String
+  recipientNameSnapshot         String
+  recipientAddressSnapshot      String?
+  deliveredAt                   DateTime
+  deliveryMethod                String
+  deliveryEvidence              String
+  dischargeRecordedAt           DateTime?
+  dischargeCommunicatedAt       DateTime?
+  dischargeCommunicationAddress String?
+  dischargeDecisionReference    String?
+  dischargeCommunicationNote    String?
+  createdById                   String
+  createdAt                     DateTime  @default(now())
+  updatedAt                     DateTime  @updatedAt
+  recipient                     User      @relation("SocialFeeIntimationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  child                         Child?    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  createdBy                     User      @relation("SocialFeeIntimationCreatedBy", fields: [createdById], references: [id])
+
+  @@index([userId, childId, deliveredAt])
+  @@index([deliveredAt])
 }
 
 model AccountingMovement {

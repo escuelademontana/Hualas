@@ -10,7 +10,10 @@ import {
   getAccountingUserProfileHref,
   isAccountingRole,
 } from '@/lib/accounting';
-import { normalizeSocialFeeAmount } from '@/lib/social-fee';
+import {
+  getApprovedSocialFeePaymentLines,
+  normalizeSocialFeeAmount,
+} from '@/lib/social-fee';
 import { calculateClubCashboxBalance } from '@/lib/accounting-cashboxes';
 import PersonLink from '@/components/accounting/person-link';
 import { Button } from '@/components/ui/button';
@@ -23,6 +26,7 @@ const PAGE_SIZE = 20;
 type SearchParams = {
   month?: string;
   year?: string;
+  view?: string;
   q?: string;
   page?: string;
   paidPage?: string;
@@ -89,6 +93,7 @@ export default async function SocialFeePage({
   const defaultYear = now.getUTCFullYear();
   const month = parsePeriod(searchParams.month, defaultMonth, 1, 12);
   const year = parsePeriod(searchParams.year, defaultYear, 2020, 2100);
+  const activeView = searchParams.view === 'paid' ? 'paid' : 'pending';
   const rawQ = searchParams.q?.trim() ?? '';
   const q = rawQ.toLowerCase();
   const legacyPage = Math.max(Number(searchParams.page ?? '1') || 1, 1);
@@ -109,6 +114,7 @@ export default async function SocialFeePage({
     clubCashboxMovements,
     clubCashboxSocialFeePayments,
     payments,
+    approvedSocialFeeLines,
   ] = await Promise.all([
     prisma.billableConcept.findUnique({
       where: { code: BillableConceptCode.SOCIAL_FEE },
@@ -125,12 +131,20 @@ export default async function SocialFeePage({
         lastName: true,
         email: true,
         createdAt: true,
+        socialFeeIntimations: {
+          where: { childId: null, dischargeRecordedAt: { not: null } },
+          select: { id: true },
+        },
         children: {
           select: {
             id: true,
             name: true,
             lastName: true,
             createdAt: true,
+            socialFeeIntimations: {
+              where: { dischargeRecordedAt: { not: null } },
+              select: { id: true },
+            },
           },
           orderBy: [{ lastName: 'asc' }, { name: 'asc' }],
         },
@@ -153,19 +167,14 @@ export default async function SocialFeePage({
       },
     }),
     prisma.socialFeePayment.findMany({
-      where: {
-        OR: [
-          { periodYear: { lt: year } },
-          {
-            periodYear: year,
-            periodMonth: { lte: month },
-          },
-        ],
-      },
       select: {
+        id: true,
+        userId: true,
+        childId: true,
         periodMonth: true,
         periodYear: true,
         amount: true,
+        createdAt: true,
       },
     }),
     prisma.socialFeePayment.findMany({
@@ -190,16 +199,78 @@ export default async function SocialFeePage({
       },
       orderBy: { createdAt: 'desc' },
     }),
+    getApprovedSocialFeePaymentLines(),
   ]);
 
   const socialFeeAmount = normalizeSocialFeeAmount(concept?.defaultAmount ?? 0);
-  const paymentByKey = new Map<string, (typeof payments)[number]>();
+  const paymentByKey = new Map<
+    string,
+    { amount: number; paymentId: string | null; paidAt: Date | null }
+  >();
   for (const payment of payments) {
     const key = payment.childId
       ? `child:${payment.userId}:${payment.childId}`
       : `user:${payment.userId}`;
+    paymentByKey.set(key, {
+      amount: payment.amount,
+      paymentId: payment.mercadoPagoPaymentId,
+      paidAt: payment.createdAt,
+    });
+  }
+  const approvedByPerson = new Map<
+    string,
+    { amount: number; paymentId: string; paidAt: Date }
+  >();
+  for (const payment of approvedSocialFeeLines) {
+    if (payment.month !== month || payment.year !== year) continue;
+    const key = payment.childId
+      ? `child:${payment.userId}:${payment.childId}`
+      : `user:${payment.userId}`;
+    const current = approvedByPerson.get(key);
+    approvedByPerson.set(key, {
+      amount: (current?.amount ?? 0) + payment.amount,
+      paymentId: payment.paymentId,
+      paidAt:
+        current && current.paidAt > payment.date
+          ? current.paidAt
+          : payment.date,
+    });
+  }
+  for (const [key, payment] of approvedByPerson) {
     paymentByKey.set(key, payment);
   }
+
+  const paidOrderKeys = new Set(
+    approvedSocialFeeLines
+      .filter((payment) => payment.date <= periodEnd)
+      .map(
+        (payment) =>
+          `${payment.userId}:${payment.childId ?? 'self'}:${payment.year}-${payment.month}`
+      )
+  );
+  const cashboxSocialFees = [
+    ...approvedSocialFeeLines
+      .filter((payment) => payment.date <= periodEnd)
+      .map((payment) => ({
+        amount: payment.amount,
+        periodMonth: payment.month,
+        periodYear: payment.year,
+        date: payment.date,
+      })),
+    ...clubCashboxSocialFeePayments
+      .filter(
+        (payment) =>
+          !paidOrderKeys.has(
+            `${payment.userId}:${payment.childId ?? 'self'}:${payment.periodYear}-${payment.periodMonth}`
+          )
+      )
+      .map((payment) => ({
+        amount: payment.amount,
+        periodMonth: payment.periodMonth,
+        periodYear: payment.periodYear,
+        date: payment.createdAt,
+      })),
+  ];
 
   const people: PersonRecord[] = [];
 
@@ -208,24 +279,27 @@ export default async function SocialFeePage({
     const memberKey = `user:${member.id}`;
     const memberPayment = paymentByKey.get(memberKey);
 
-    people.push({
-      key: memberKey,
-      type: 'Titular',
-      name: memberName,
-      href: getAccountingUserProfileHref(member.id),
-      email: member.email,
-      status: memberPayment ? 'PAID' : 'PENDING',
-      amount: memberPayment?.amount ?? socialFeeAmount,
-      paymentId: memberPayment?.mercadoPagoPaymentId,
-      paidAt: memberPayment?.createdAt ?? null,
-      createdAt: memberPayment?.createdAt ?? member.createdAt,
-      payerLabel: memberPayment ? 'Titular' : undefined,
-      payerHref: memberPayment
-        ? getAccountingUserProfileHref(member.id)
-        : undefined,
-    });
+    if (member.socialFeeIntimations.length === 0) {
+      people.push({
+        key: memberKey,
+        type: 'Titular',
+        name: memberName,
+        href: getAccountingUserProfileHref(member.id),
+        email: member.email,
+        status: memberPayment ? 'PAID' : 'PENDING',
+        amount: memberPayment?.amount ?? socialFeeAmount,
+        paymentId: memberPayment?.paymentId,
+        paidAt: memberPayment?.paidAt ?? null,
+        createdAt: memberPayment?.paidAt ?? member.createdAt,
+        payerLabel: memberPayment ? 'Titular' : undefined,
+        payerHref: memberPayment
+          ? getAccountingUserProfileHref(member.id)
+          : undefined,
+      });
+    }
 
     for (const child of member.children) {
+      if (child.socialFeeIntimations.length > 0) continue;
       const childKey = `child:${member.id}:${child.id}`;
       const childPayment = paymentByKey.get(childKey);
 
@@ -236,9 +310,9 @@ export default async function SocialFeePage({
         href: getAccountingChildProfileHref(member.id, child.id),
         status: childPayment ? 'PAID' : 'PENDING',
         amount: childPayment?.amount ?? socialFeeAmount,
-        paymentId: childPayment?.mercadoPagoPaymentId,
-        paidAt: childPayment?.createdAt ?? null,
-        createdAt: childPayment?.createdAt ?? child.createdAt,
+        paymentId: childPayment?.paymentId,
+        paidAt: childPayment?.paidAt ?? null,
+        createdAt: childPayment?.paidAt ?? child.createdAt,
         payerLabel: memberName,
         payerHref: getAccountingUserProfileHref(member.id),
       });
@@ -304,7 +378,7 @@ export default async function SocialFeePage({
     0
   );
   const clubCashbox = calculateClubCashboxBalance({
-    socialFeePayments: clubCashboxSocialFeePayments,
+    socialFeePayments: cashboxSocialFees,
     movements: clubCashboxMovements,
     month,
     year,
@@ -323,6 +397,7 @@ export default async function SocialFeePage({
     const params = new URLSearchParams({
       month: String(month),
       year: String(year),
+      view: activeView,
       paidPage: String(nextPaidPage),
       pendingPage: String(nextPendingPage),
     });
@@ -331,6 +406,19 @@ export default async function SocialFeePage({
       params.set('q', rawQ);
     }
 
+    return `/accounting/social-fee?${params.toString()}`;
+  }
+
+  function viewHref(nextView: 'paid' | 'pending') {
+    const params = new URLSearchParams({
+      month: String(month),
+      year: String(year),
+      view: nextView,
+      paidPage: '1',
+      pendingPage: '1',
+    });
+
+    if (rawQ) params.set('q', rawQ);
     return `/accounting/social-fee?${params.toString()}`;
   }
 
@@ -367,18 +455,43 @@ export default async function SocialFeePage({
             value: pendingPeople.length.toString(),
             helper: formatAmount(expectedAmount - collectedAmount),
           },
-        ].map((card) => (
-          <article
-            key={card.label}
-            className="rounded-2xl border bg-card p-5 shadow-sm"
-          >
-            <p className="text-sm text-muted-foreground">{card.label}</p>
-            <p className="mt-2 text-3xl font-bold tracking-tight">
-              {card.value}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{card.helper}</p>
-          </article>
-        ))}
+        ].map((card) => {
+          const content = (
+            <>
+              <p className="text-sm text-muted-foreground">{card.label}</p>
+              <p className="mt-2 text-3xl font-bold tracking-tight">
+                {card.value}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {card.helper}
+              </p>
+              {card.label === 'Caja del club' ? (
+                <p className="mt-3 text-sm font-medium text-primary">
+                  Ver movimientos de la caja →
+                </p>
+              ) : null}
+            </>
+          );
+          const className =
+            'block rounded-2xl border bg-card p-5 shadow-sm ' +
+            (card.label === 'Caja del club'
+              ? 'transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+              : '');
+          return card.label === 'Caja del club' ? (
+            <Link
+              key={card.label}
+              href={`/accounting/social-fee/cashbox?month=${month}&year=${year}`}
+              className={className}
+              aria-label={`Ver detalle de Caja del club. Saldo ${card.value}`}
+            >
+              {content}
+            </Link>
+          ) : (
+            <article key={card.label} className={className}>
+              {content}
+            </article>
+          );
+        })}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
@@ -400,6 +513,7 @@ export default async function SocialFeePage({
                 <input type="hidden" name="year" value={String(year)} />
                 <input type="hidden" name="paidPage" value="1" />
                 <input type="hidden" name="pendingPage" value="1" />
+                <input type="hidden" name="view" value={activeView} />
                 <input
                   type="text"
                   name="q"
@@ -411,8 +525,39 @@ export default async function SocialFeePage({
             </div>
           </div>
 
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Filtrar pagos de cuota social"
+          >
+            <Button
+              asChild
+              variant={activeView === 'pending' ? 'primary' : 'outline'}
+            >
+              <Link
+                href={viewHref('pending')}
+                prefetch={true}
+                aria-current={activeView === 'pending' ? 'page' : undefined}
+              >
+                Pendientes ({pendingPeople.length})
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant={activeView === 'paid' ? 'primary' : 'outline'}
+            >
+              <Link
+                href={viewHref('paid')}
+                prefetch={true}
+                aria-current={activeView === 'paid' ? 'page' : undefined}
+              >
+                Pagaron ({paidPeople.length})
+              </Link>
+            </Button>
+          </div>
+
           <div className="space-y-6">
-            <div>
+            <div hidden={activeView !== 'paid'}>
               <h3 className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                 Pagos registrados
               </h3>
@@ -522,9 +667,9 @@ export default async function SocialFeePage({
               </div>
             </div>
 
-            <div>
+            <div hidden={activeView !== 'pending'}>
               <h3 className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                Pendientes
+                Pendientes de {formatPeriodLabel(month, year)}
               </h3>
               <div className="overflow-x-auto rounded-xl border">
                 <table className="min-w-full text-sm">
@@ -532,6 +677,7 @@ export default async function SocialFeePage({
                     <tr>
                       <th className="px-4 py-3 font-medium">Persona</th>
                       <th className="px-4 py-3 font-medium">Tipo</th>
+                      <th className="px-4 py-3 font-medium">Mes adeudado</th>
                       <th className="px-4 py-3 font-medium">Monto adeudado</th>
                       <th className="px-4 py-3 font-medium">Responsable</th>
                     </tr>
@@ -540,7 +686,7 @@ export default async function SocialFeePage({
                     {pagePendingPeople.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={4}
+                          colSpan={5}
                           className="px-4 py-10 text-center text-muted-foreground"
                         >
                           No hay saldos pendientes para este período.
@@ -565,6 +711,9 @@ export default async function SocialFeePage({
                             ) : null}
                           </td>
                           <td className="px-4 py-3">{person.type}</td>
+                          <td className="px-4 py-3">
+                            {formatPeriodLabel(month, year)}
+                          </td>
                           <td className="px-4 py-3 font-medium">
                             {formatAmount(socialFeeAmount)}
                           </td>

@@ -186,7 +186,7 @@ Los profesores gestiona la asignación a grupos.`,
 - Proyectos y mejoras comunitarias
 - Costos operativos generales
 
-La cuota se genera automáticamente cada mes y debe pagarse para mantener tu membresía activa.`,
+El valor vigente se informa en el sistema de pagos. La condición técnica de cuota activa o inactiva en una cuenta no determina por sí sola la condición estatutaria de asociado.`,
         },
         {
           question: '¿Cómo funciona el sistema de pagos familiar?',
@@ -206,12 +206,13 @@ Esto simplifica el pago y permite mejor gestión de las finanzas familiares.`,
         },
         {
           question: '¿Qué sucede si no pago la cuota social?',
-          answer: `Si no pagas la cuota social a tiempo:
-- Se genera una deuda que se acumula mes a mes
-- Podrías perder acceso a ciertos beneficios del club
-- No podrías registrarte en nuevas actividades
+          answer: `Texto del Estatuto Social:
 
-Te recomendamos mantener tus pagos al día para disfrutar plenamente de los beneficios de la membresía.`,
+Artículo 7, inciso a): “Gozar de todos los beneficios sociales que acuerdan este Estatuto y Reglamentos siempre que se hallen al día con el pago de sus obligaciones sociales y no se encuentren cumpliendo sanciones disciplinarias”.
+
+Artículo 12: “El asociado que adeudare TRES (3) cuotas sociales será intimado para que en el término de TREINTA (30) días corridos se ponga al día. Cumplido el plazo sin que el asociado haya purgado su mora, se le dará de baja como asociado. La Comisión Directiva comunicará inmediatamente y de manera fehaciente la baja al domicilio real denunciado por el asociado”.
+
+Cómo lo aplica esta página: el aviso de deuda informa cuotas sin pago registrado; no es por sí mismo una intimación formal ni inicia el plazo. Administración registra la fecha y constancia de una intimación ya entregada. Desde esa fecha se calculan los 30 días corridos. Si vence sin regularización, el caso queda pendiente de actuación de la Comisión Directiva.`,
         },
         {
           question: '¿Cómo puedo ver mis deudas pendientes?',

@@ -4,6 +4,7 @@ export type SocialFeeCashEntry = {
   amount: number;
   periodMonth: number;
   periodYear: number;
+  date?: Date | string;
 };
 
 export type AccountingCashMovement = {
@@ -30,11 +31,16 @@ export function calculateClubCashboxBalance({
 }) {
   const periodEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
   const socialFeeIncome = socialFeePayments
-    .filter(
-      (payment) =>
+    .filter((payment) => {
+      if (payment.date) {
+        const date = getMovementDate(payment.date);
+        return !Number.isNaN(date.getTime()) && date <= periodEnd;
+      }
+      return (
         payment.periodYear < year ||
         (payment.periodYear === year && payment.periodMonth <= month)
-    )
+      );
+    })
     .reduce((sum, payment) => sum + payment.amount, 0);
   const clubIncome = movements
     .filter((movement) => {

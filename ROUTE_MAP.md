@@ -145,6 +145,7 @@ route, update this file in the same change.
   - Related components:
     - `src/app/profile/form.tsx`
     - `src/app/profile/profile-photo-upload.tsx`
+    - `src/app/profile/social-fee-status-notice.tsx` (per-person arrears, recorded intimation, deadline, or recorded discharge)
     - `src/components/country-combobox.tsx` (searchable country selector with flags)
   - The profile form limits marital status to Soltera/o, Casada/o,
     Divorciada/o, and Viuda/o.
@@ -194,7 +195,11 @@ is `/accounting`, the club financial overview.
 - `/accounting/income/[paymentId]` -> `src/app/accounting/income/[paymentId]/page.tsx`
   - Shows the exact details for an approved manual-transfer or Mercado Pago transaction linked from the accounting dashboard. Manual transfers reuse the payment review detail, including its proof zoom and audit trail.
 - `/accounting/social-fee` -> `src/app/accounting/social-fee/page.tsx`
-  - Shows social fee status and the club cashbox, calculated from accumulated social fee payments and unassigned manual income/expenses. Activity-linked movements stay in their activity cashbox.
+  - Shows person-level social fee status and the club cashbox. Paid status reconciles legacy `SocialFeePayment` rows with approved, paid order lines in `Payment.rawData.socialFeePaymentLines`, deduplicated by person and fee period; unpaid rows identify the selected month. The `Caja del club` card links to `/accounting/social-fee/cashbox` for the transaction ledger and cumulative income/expense composition. Activity-linked movements stay in their activity cashbox.
+- `/accounting/social-fee/cashbox` -> `src/app/accounting/social-fee/cashbox/page.tsx`
+  - Shows the club cashbox ledger through the selected month: social fee transactions with both collection date and fee period, unassigned club income, and unassigned club expenses. Approved order payments and legacy social-fee rows are reconciled to avoid counting the same person-period twice. The calculated balance is explicitly marked as based on recorded operations because there is no independent opening balance.
+- `/accounting/social-fee/intimations` -> `src/app/accounting/social-fee/intimations/page.tsx`
+  - Lists people without recorded payments for the three most recent completed social-fee periods (not before their account/child record date), records an already delivered statutory intimation with method/evidence and calculates 30 calendar days, and records a post-deadline Commission Directiva decision plus communication to the declared domicile. A recorded discharge stops future social-fee billing for that individual but does not deactivate their web account. It does not send legal notices. Shared arrears calculation: `src/lib/social-fee-arrears.ts`; client forms: `social-fee-intimation-actions.tsx`; member alert: `src/app/profile/social-fee-status-notice.tsx`.
 - `/accounting/debt-by-family` -> `src/app/accounting/debt-by-family/page.tsx`
   - The consolidated family-debt table searches responsible people and family members by name, email, accent-insensitive fuzzy matching, and common typos.
 - `/accounting/manual-payments` -> `src/app/accounting/manual-payments/page.tsx`
@@ -425,6 +430,10 @@ Native iPhone and Android clients use bearer-token auth through these
 - `GET, POST` `/api/accounting/movements/[id]/receipt` -> `src/app/api/accounting/movements/[id]/receipt/route.ts`
 - `GET` `/api/accounting/reports` -> `src/app/api/accounting/reports/route.ts`
 - `GET, PATCH` `/api/accounting/social-fee` -> `src/app/api/accounting/social-fee/route.ts`
+- `POST` `/api/accounting/social-fee/intimations` -> `src/app/api/accounting/social-fee/intimations/route.ts`
+  - Records an already delivered intimation only after checking that the person still has three unpaid periods.
+- `PATCH` `/api/accounting/social-fee/intimations/[id]` -> `src/app/api/accounting/social-fee/intimations/[id]/route.ts`
+  - After the 30-day deadline, records discharge and the date/reference for fehaciente communication.
 - `GET, POST` `/api/accounting/month-close` -> `src/app/api/accounting/month-close/route.ts`
 - `GET` `/api/accounting/manual-payments` -> `src/app/api/accounting/manual-payments/route.ts`
 - `POST` `/api/accounting/manual-payments/[id]/approve` -> `src/app/api/accounting/manual-payments/[id]/approve/route.ts`

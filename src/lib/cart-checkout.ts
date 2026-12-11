@@ -163,8 +163,20 @@ async function getActiveSocialFeeParticipants(userId: string) {
       id: true,
       name: true,
       lastName: true,
+      socialFeeIntimations: {
+        where: { childId: null, dischargeRecordedAt: { not: null } },
+        select: { id: true },
+      },
       children: {
-        select: { id: true, name: true, lastName: true },
+        select: {
+          id: true,
+          name: true,
+          lastName: true,
+          socialFeeIntimations: {
+            where: { dischargeRecordedAt: { not: null } },
+            select: { id: true },
+          },
+        },
       },
     },
   });
@@ -174,11 +186,14 @@ async function getActiveSocialFeeParticipants(userId: string) {
     label: string;
   }> = [];
   for (const user of activeUsers) {
-    participants.push({
-      participant: normalizeSocialFeeParticipant({ userId: user.id }),
-      label: `Titular: ${formatParticipantName(user.name, user.lastName, 'Socio')}`,
-    });
+    if (user.socialFeeIntimations.length === 0) {
+      participants.push({
+        participant: normalizeSocialFeeParticipant({ userId: user.id }),
+        label: `Titular: ${formatParticipantName(user.name, user.lastName, 'Socio')}`,
+      });
+    }
     for (const child of user.children) {
+      if (child.socialFeeIntimations.length > 0) continue;
       participants.push({
         participant: normalizeSocialFeeParticipant({
           userId: user.id,
@@ -675,6 +690,28 @@ export async function buildCartQuote({
     participantByKey.set(
       getSocialFeeParticipantKey(participant.participant),
       participant
+    );
+  }
+
+  const selectedChildIds = items
+    .map((item) => normalizeTarget(item.target))
+    .filter((childId): childId is string => Boolean(childId));
+  const dischargedSelected = await prisma.socialFeeIntimation.findMany({
+    where: {
+      userId,
+      dischargeRecordedAt: { not: null },
+      OR: [
+        { childId: null },
+        ...(selectedChildIds.length
+          ? [{ childId: { in: selectedChildIds } }]
+          : []),
+      ],
+    },
+    select: { childId: true },
+  });
+  for (const discharged of dischargedSelected) {
+    participantByKey.delete(
+      getSocialFeeParticipantKey({ userId, childId: discharged.childId })
     );
   }
 

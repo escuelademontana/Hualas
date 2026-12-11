@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import ProfileForm from './form';
 import ProfilePhotoUpload from './profile-photo-upload';
 import { checkUserProfile } from '@/lib/participant-profile-check';
+import { getSocialFeeArrearsForUser } from '@/lib/social-fee-arrears';
+import SocialFeeStatusNotice from './social-fee-status-notice';
 
 export default async function ProfilePage({
   searchParams,
@@ -51,6 +53,48 @@ export default async function ProfilePage({
       ? searchParams.returnTo
       : null;
   const profileCheck = checkUserProfile(user);
+  const socialFeeArrears = await getSocialFeeArrearsForUser(
+    (session.user as any).id
+  );
+  const socialFeeIntimations = await prisma.socialFeeIntimation.findMany({
+    where: { userId: (session.user as any).id },
+    orderBy: { deliveredAt: 'desc' },
+    select: {
+      id: true,
+      childId: true,
+      memberNameSnapshot: true,
+      unpaidPeriods: true,
+      deliveredAt: true,
+      deliveryMethod: true,
+      dischargeRecordedAt: true,
+      dischargeCommunicatedAt: true,
+    },
+  });
+  const profilePaymentPeriods = [
+    ...socialFeeArrears.flatMap((arrear) => arrear.periods),
+    ...socialFeeIntimations.flatMap(
+      (intimation) =>
+        intimation.unpaidPeriods as { month: number; year: number }[]
+    ),
+  ].filter(
+    (period, index, all) =>
+      all.findIndex(
+        (candidate) =>
+          candidate.month === period.month && candidate.year === period.year
+      ) === index
+  );
+  const socialFeePayments = profilePaymentPeriods.length
+    ? await prisma.socialFeePayment.findMany({
+        where: {
+          userId: (session.user as any).id,
+          OR: profilePaymentPeriods.map(({ month, year }) => ({
+            periodMonth: month,
+            periodYear: year,
+          })),
+        },
+        select: { childId: true, periodMonth: true, periodYear: true },
+      })
+    : [];
   const showOnboarding =
     searchParams?.onboarding === '1' || !profileCheck.valid;
 
@@ -82,6 +126,11 @@ export default async function ProfilePage({
           </p>
         </div>
       )}
+      <SocialFeeStatusNotice
+        arrears={socialFeeArrears}
+        intimations={socialFeeIntimations}
+        payments={socialFeePayments}
+      />
       <div className="rounded-xl border bg-card p-6 shadow-sm">
         <ProfileForm
           user={{

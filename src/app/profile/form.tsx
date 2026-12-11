@@ -73,7 +73,6 @@ export default function ProfileForm({
   const [doctorCertificate, setDoctorCertificate] = useState(
     user.doctorCertificate ?? ''
   );
-  const [socialFeeActive, setSocialFeeActive] = useState(user.socialFeeActive);
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone ?? '');
   const [password, setPassword] = useState('');
@@ -141,10 +140,6 @@ export default function ProfileForm({
         phone,
         ...(password ? { password } : {}),
       };
-      if (user.socialFeeActive && !socialFeeActive) {
-        profilePayload.socialFeeActive = false;
-      }
-
       const res = await fetch('/api/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -399,32 +394,21 @@ export default function ProfileForm({
           <div className="space-y-1">
             <p className="font-semibold">Cuota social</p>
             <p className="text-muted-foreground">
-              {socialFeeActive
-                ? 'Tu cuota social está activa. Si te das de baja no se te deberán generar nuevos cargos de cuota social.'
-                : 'Tu cuota social está inactiva. Se reactiva automáticamente al pagar una actividad que incluya cuota social, o por administración.'}
+              Este es un indicador técnico del sistema. No determina tu
+              condición de asociado ni cambia las obligaciones y el
+              procedimiento previstos en el Estatuto Social.
             </p>
           </div>
           <span
             className={`w-fit rounded-full border px-3 py-1 text-xs font-medium ${
-              socialFeeActive
+              user.socialFeeActive
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
           >
-            {socialFeeActive ? 'Activa' : 'Inactiva'}
+            {user.socialFeeActive ? 'Activa' : 'Inactiva'}
           </span>
         </div>
-        {user.socialFeeActive && (
-          <label className="mt-4 flex items-start gap-2 text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={!socialFeeActive}
-              onChange={(e) => setSocialFeeActive(!e.target.checked)}
-              className="mt-1 accent-primary"
-            />
-            <span>Dar de baja mi cuota social al guardar cambios.</span>
-          </label>
-        )}
       </div>
       <input type="hidden" name="username" value={user.email} />
       {error && <p className="text-destructive text-sm">{error}</p>}
