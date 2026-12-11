@@ -236,10 +236,26 @@ async function getActivityOptions(q: string) {
     : Prisma.sql`TRUE`;
 
   return prisma.$queryRaw<
-    Array<{ id: string; name: string; date: Date; endDate: Date }>
+    Array<{
+      id: string;
+      name: string;
+      date: Date;
+      endDate: Date;
+      participantCount: number;
+    }>
   >`
-    SELECT a."id", a."name", a."date", a."endDate"
+    SELECT
+      a."id",
+      a."name",
+      a."date",
+      a."endDate",
+      COALESCE(participants."participantCount", 0)::int AS "participantCount"
     FROM "Activity" a
+    LEFT JOIN (
+      SELECT ap."activityId", COUNT(*) AS "participantCount"
+      FROM "ActivityParticipant" ap
+      GROUP BY ap."activityId"
+    ) participants ON participants."activityId" = a."id"
     WHERE a."endDate" >= ${todayStart}
       AND ${searchCondition}
     ORDER BY a."date" ASC, a."name" ASC
@@ -506,8 +522,13 @@ export default async function ActivityMovementsPage({
                   key={activity.id}
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div>
-                    <p className="font-medium">{activity.name}</p>
+                  <div className="min-w-0">
+                    <p className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+                      <span>{activity.name}</span>
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+                        {activity.participantCount} inscriptos
+                      </span>
+                    </p>
                     <p className="text-sm text-muted-foreground">
                       {formatActivityPeriod(activity.date, activity.endDate)}
                     </p>

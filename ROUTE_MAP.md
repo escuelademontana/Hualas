@@ -209,7 +209,7 @@ is `/accounting`, the club financial overview.
 - `/accounting/movements/new` -> `src/app/accounting/movements/new/page.tsx`
 - `/accounting/movements/[id]/edit` -> `src/app/accounting/movements/[id]/edit/page.tsx`
 - `/accounting/movements/activities` -> `src/app/accounting/movements/activities/page.tsx`
-  - Activity cashbox reconciles detailed monthly/session payments with unmatched traditional participant receipts; legacy receipt amounts use the activity price because their records store no amount.
+  - Activity cashbox reconciles detailed monthly/session payments with unmatched traditional participant receipts; legacy receipt amounts use the activity price because their records store no amount. The “Elegí una actividad” selector includes each activity's registered participant count beside its name.
 - `/accounting/payments` -> `src/app/accounting/payments/page.tsx`
 - `/accounting/professors` -> `src/app/accounting/professors/page.tsx`
 - `/accounting/professors/[id]` -> `src/app/accounting/professors/[id]/page.tsx`
