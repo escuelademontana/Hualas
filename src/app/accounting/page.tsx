@@ -39,6 +39,10 @@ function endOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
 }
 
+function formatDateForQuery(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function isPendingAccountingDashboardMigrationError(error: unknown) {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -233,6 +237,15 @@ export default async function AccountingDashboardPage({
   const totalExpense = totalMovementExpense + totalProfessorExpense;
   const totalIncome = totalMovementIncome + collectedIncome;
   const netBalance = totalIncome - totalExpense;
+  const monthReportHref = (filter?: { type?: string; source?: string }) => {
+    const params = new URLSearchParams({
+      from: formatDateForQuery(monthStart),
+      to: formatDateForQuery(monthEnd),
+    });
+    if (filter?.type) params.set('type', filter.type);
+    if (filter?.source) params.set('source', filter.source);
+    return `/accounting/reports?${params.toString()}`;
+  };
   const recentMovementEntries: RecentAccountingEntry[] = recentMovements.map(
     (movement) => ({
       id: movement.id,
@@ -366,6 +379,7 @@ export default async function AccountingDashboardPage({
             label: 'Ingresos del mes',
             value: formatAmount(totalIncome),
             helper: 'Incluye pagos, cuotas y otros ingresos registrados',
+            href: monthReportHref({ type: 'INCOME' }),
           },
           {
             label: 'Egresos del mes',
@@ -373,43 +387,55 @@ export default async function AccountingDashboardPage({
             helper: professorPaymentsUnavailable
               ? 'Movimientos manuales; honorarios no disponibles'
               : 'Movimientos manuales y honorarios de profesores',
+            href: monthReportHref({ type: 'EXPENSE' }),
           },
           {
             label: 'Balance neto',
             value: formatAmount(netBalance),
             helper: 'Ingresos menos egresos',
+            href: monthReportHref(),
           },
           {
             label: 'Pagos manuales verificados',
             value: formatAmount(manualIncome),
             helper: 'Transferencias aprobadas del mes',
+            href: monthReportHref({ source: 'manualPayments' }),
           },
           {
             label: 'Cobrado por MP',
             value: formatAmount(totalMp),
             helper: 'Pagos aprobados del mes',
+            href: monthReportHref({ source: 'mpPayments' }),
           },
           {
             label: 'Cuotas y otros ingresos',
             value: formatAmount(otherCollectedIncome),
             helper: 'Cuotas sociales y otros medios de cobro',
+            href: monthReportHref({ source: 'additionalIncome' }),
           },
           {
             label: 'Manuales pendientes',
             value: String(pendingManualPaymentsCount),
             helper: 'Transferencias esperando revisión',
+            href: '/accounting/manual-payments?status=PENDING',
           },
         ].map((card) => (
-          <article
+          <Link
             key={card.label}
-            className="rounded-2xl border bg-card p-5 shadow-sm"
+            href={card.href}
+            aria-label={`Ver detalle: ${card.label}`}
+            className="group rounded-2xl border bg-card p-5 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             <p className="text-sm text-muted-foreground">{card.label}</p>
             <p className="mt-2 text-3xl font-bold tracking-tight">
               {card.value}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">{card.helper}</p>
-          </article>
+            <span className="mt-3 inline-flex items-center text-sm font-semibold text-primary">
+              Ver detalle
+              <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
         ))}
       </section>
 

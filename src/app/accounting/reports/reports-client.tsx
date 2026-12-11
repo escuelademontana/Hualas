@@ -22,6 +22,7 @@ type ExportSource =
   | 'professorPayments'
   | 'additionalIncome';
 type ChartMode = 'month' | 'year';
+type SourceFilter = '' | ExportSource;
 
 type TimelineBucket = {
   key: string;
@@ -305,10 +306,32 @@ function ReportsTimelineChart({
   );
 }
 
-export default function ReportsClient() {
-  const [from, setFrom] = useState(defaultFrom);
-  const [to, setTo] = useState(defaultTo);
+export default function ReportsClient({
+  initialFrom,
+  initialTo,
+  initialType,
+  initialSource,
+}: {
+  initialFrom?: string;
+  initialTo?: string;
+  initialType?: string;
+  initialSource?: string;
+}) {
+  const [from, setFrom] = useState(initialFrom || defaultFrom);
+  const [to, setTo] = useState(initialTo || defaultTo);
   const [activityId, setActivityId] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'INCOME' | 'EXPENSE'>(
+    initialType === 'INCOME' || initialType === 'EXPENSE' ? initialType : 'all'
+  );
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>(
+    initialSource === 'movements' ||
+      initialSource === 'manualPayments' ||
+      initialSource === 'mpPayments' ||
+      initialSource === 'professorPayments' ||
+      initialSource === 'additionalIncome'
+      ? initialSource
+      : ''
+  );
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -322,6 +345,25 @@ export default function ReportsClient() {
     professorPayments: true,
     additionalIncome: true,
   });
+
+  useEffect(() => {
+    setFrom(initialFrom || defaultFrom);
+    setTo(initialTo || defaultTo);
+    setTypeFilter(
+      initialType === 'INCOME' || initialType === 'EXPENSE'
+        ? initialType
+        : 'all'
+    );
+    setSourceFilter(
+      initialSource === 'movements' ||
+        initialSource === 'manualPayments' ||
+        initialSource === 'mpPayments' ||
+        initialSource === 'professorPayments' ||
+        initialSource === 'additionalIncome'
+        ? initialSource
+        : ''
+    );
+  }, [initialFrom, initialTo, initialType, initialSource]);
 
   useEffect(() => {
     let cancelled = false;
@@ -355,29 +397,73 @@ export default function ReportsClient() {
     (activity) => activity.id === activityId
   );
 
-  const categoryRows = useMemo(() => {
+  const reportEntries = useMemo(() => {
     if (!data) return [];
-    return Object.entries(data.byCategory).sort(([a], [b]) =>
-      a.localeCompare(b)
-    );
-  }, [data]);
+
+    return data.entries.filter((entry) => {
+      if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
+
+      switch (sourceFilter) {
+        case 'movements':
+          return entry.source === 'Movimiento manual';
+        case 'manualPayments':
+          return entry.source === 'Pago manual';
+        case 'mpPayments':
+          return entry.source === 'Mercado Pago';
+        case 'professorPayments':
+          return entry.source === 'Pago a profesor';
+        case 'additionalIncome':
+          return ![
+            'Movimiento manual',
+            'Pago manual',
+            'Mercado Pago',
+            'Pago a profesor',
+          ].includes(entry.source);
+        default:
+          return true;
+      }
+    });
+  }, [data, sourceFilter, typeFilter]);
+
+  const reportSummary = useMemo(
+    () =>
+      reportEntries.reduce(
+        (totals, entry) => {
+          if (entry.type === 'INCOME') totals.totalIncome += entry.amount;
+          else totals.totalExpense += entry.amount;
+          if (entry.source === 'Pago manual') {
+            totals.totalManualPayments += entry.amount;
+          }
+          if (entry.source === 'Mercado Pago') totals.totalMp += entry.amount;
+          return totals;
+        },
+        { totalIncome: 0, totalExpense: 0, totalManualPayments: 0, totalMp: 0 }
+      ),
+    [reportEntries]
+  );
+
+  const categoryRows = useMemo(
+    () =>
+      Object.entries(buildAccountingCategoryTotals(reportEntries)).sort(
+        ([a], [b]) => a.localeCompare(b)
+      ),
+    [reportEntries]
+  );
 
   const cashboxRows = useMemo(() => {
-    if (!data) return [];
-    return Object.entries(data.byCashbox).sort(([, left], [, right]) =>
-      left.name.localeCompare(right.name)
+    return Object.entries(buildAccountingCashboxTotals(reportEntries)).sort(
+      ([, left], [, right]) => left.name.localeCompare(right.name)
     );
-  }, [data]);
+  }, [reportEntries]);
 
   const chartBuckets = useMemo(() => {
-    if (!data) return [];
-    return buildTimelineBuckets(data.entries, chartMode);
-  }, [data, chartMode]);
+    return buildTimelineBuckets(reportEntries, chartMode);
+  }, [reportEntries, chartMode]);
 
   const selectedExportEntries = useMemo(() => {
     if (!data) return [];
 
-    return data.entries.filter((entry) => {
+    return reportEntries.filter((entry) => {
       switch (entry.source) {
         case 'Movimiento manual':
           return exportSources.movements;
@@ -391,7 +477,7 @@ export default function ReportsClient() {
           return exportSources.additionalIncome;
       }
     });
-  }, [data, exportSources]);
+  }, [reportEntries, exportSources]);
 
   const selectedExportCategoryRows = useMemo(() => {
     return Object.entries(
@@ -553,8 +639,8 @@ export default function ReportsClient() {
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border bg-card p-5 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <label className="space-y-1 text-sm">
               <span className="font-medium">Desde</span>
               <input
@@ -577,6 +663,41 @@ export default function ReportsClient() {
                     {activity.name}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Tipo de movimiento</span>
+              <select
+                value={typeFilter}
+                onChange={(event) =>
+                  setTypeFilter(
+                    event.target.value as 'all' | 'INCOME' | 'EXPENSE'
+                  )
+                }
+                className="w-full rounded-md border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="all">Ingresos y egresos</option>
+                <option value="INCOME">Solo ingresos</option>
+                <option value="EXPENSE">Solo egresos</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Origen del movimiento</span>
+              <select
+                value={sourceFilter}
+                onChange={(event) =>
+                  setSourceFilter(event.target.value as SourceFilter)
+                }
+                className="w-full rounded-md border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="">Todos los orígenes</option>
+                <option value="movements">Movimientos manuales</option>
+                <option value="manualPayments">Pagos manuales</option>
+                <option value="mpPayments">Mercado Pago</option>
+                <option value="professorPayments">Pagos a profesores</option>
+                <option value="additionalIncome">
+                  Cuotas y otros ingresos
+                </option>
               </select>
             </label>
             <label className="space-y-1 text-sm">
@@ -708,14 +829,28 @@ export default function ReportsClient() {
         <>
           <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             {[
-              { label: 'Ingresos', value: formatAmount(data.totalIncome) },
-              { label: 'Egresos', value: formatAmount(data.totalExpense) },
-              { label: 'Balance', value: formatAmount(data.netBalance) },
+              {
+                label: 'Ingresos',
+                value: formatAmount(reportSummary.totalIncome),
+              },
+              {
+                label: 'Egresos',
+                value: formatAmount(reportSummary.totalExpense),
+              },
+              {
+                label: 'Balance',
+                value: formatAmount(
+                  reportSummary.totalIncome - reportSummary.totalExpense
+                ),
+              },
               {
                 label: 'Pagos manuales verificados',
-                value: formatAmount(data.totalManualPayments),
+                value: formatAmount(reportSummary.totalManualPayments),
               },
-              { label: 'Cobrado MP', value: formatAmount(data.totalMp) },
+              {
+                label: 'Cobrado MP',
+                value: formatAmount(reportSummary.totalMp),
+              },
             ].map((card) => (
               <article
                 key={card.label}
@@ -832,48 +967,51 @@ export default function ReportsClient() {
               </div>
             </article>
 
-            <article className="rounded-2xl border bg-card p-5 shadow-sm">
-              <h3 className="text-lg font-semibold tracking-tight">
-                Pagos MP del período
-              </h3>
-              <div className="mt-4 space-y-3">
-                {data.mpPayments.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    No hay pagos MP para exportar.
-                  </p>
-                ) : (
-                  data.mpPayments.slice(0, 6).map((payment) => (
-                    <div
-                      key={payment.id}
-                      className="rounded-xl border bg-muted/20 p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <p className="font-medium">
-                            {payment.participantName}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {payment.activityName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Caja: {payment.cashboxName}
+            {(sourceFilter === '' || sourceFilter === 'mpPayments') &&
+            typeFilter !== 'EXPENSE' ? (
+              <article className="rounded-2xl border bg-card p-5 shadow-sm">
+                <h3 className="text-lg font-semibold tracking-tight">
+                  Pagos MP del período
+                </h3>
+                <div className="mt-4 space-y-3">
+                  {data.mpPayments.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      No hay pagos MP para exportar.
+                    </p>
+                  ) : (
+                    data.mpPayments.slice(0, 6).map((payment) => (
+                      <div
+                        key={payment.id}
+                        className="rounded-xl border bg-muted/20 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="font-medium">
+                              {payment.participantName}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {payment.activityName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Caja: {payment.cashboxName}
+                            </p>
+                          </div>
+                          <p className="font-semibold">
+                            {formatAmount(payment.amount)}
                           </p>
                         </div>
-                        <p className="font-semibold">
-                          {formatAmount(payment.amount)}
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {payment.receiptDate
+                            ? formatAccountingDate(payment.receiptDate)
+                            : 'Sin fecha'}
+                          {payment.receipt ? ' · Con recibo' : ''}
                         </p>
                       </div>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {payment.receiptDate
-                          ? formatAccountingDate(payment.receiptDate)
-                          : 'Sin fecha'}
-                        {payment.receipt ? ' · Con recibo' : ''}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </article>
+                    ))
+                  )}
+                </div>
+              </article>
+            ) : null}
           </section>
 
           <section className="rounded-2xl border bg-card p-5 shadow-sm">
@@ -899,7 +1037,7 @@ export default function ReportsClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {data.entries.length === 0 ? (
+                  {reportEntries.length === 0 ? (
                     <tr>
                       <td
                         colSpan={8}
@@ -909,7 +1047,7 @@ export default function ReportsClient() {
                       </td>
                     </tr>
                   ) : (
-                    data.entries.map((entry) => (
+                    reportEntries.map((entry) => (
                       <tr key={entry.id} className="align-top">
                         <td className="px-3 py-3">
                           {formatAccountingDate(entry.date)}

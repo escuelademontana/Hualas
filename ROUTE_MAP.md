@@ -188,7 +188,7 @@ After login or switching into the `COUNTER` profile, the default landing page
 is `/accounting`, the club financial overview.
 
 - `/accounting` -> `src/app/accounting/page.tsx`
-  - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. If professor payment or month-close
+  - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. Summary cards link to period- and source-filtered details in `/accounting/reports`, while pending manual payments open the review queue. If professor payment or month-close
     migrations are pending in the connected database, the page still renders
     with a warning and omits the unavailable totals.
 - `/accounting/income/[paymentId]` -> `src/app/accounting/income/[paymentId]/page.tsx`
@@ -212,7 +212,7 @@ is `/accounting`, the club financial overview.
   - Renders banking/profile data even if professor invoice migrations are still
     pending; invoice actions show a migration warning until the DB is updated.
 - `/accounting/reports` -> `src/app/accounting/reports/page.tsx`
-  - Uses the same reconciled income source as the dashboard and month-close snapshot. It reports income and expenses by cashbox and concept; payment/order differences are listed as unassigned reconciliation rows. Its activity selector scopes totals, timeline, detail, and CSV/PDF exports to entries assigned to that activity cashbox.
+  - Uses the same reconciled income source as the dashboard and month-close snapshot. It reports income and expenses by cashbox and concept; payment/order differences are listed as unassigned reconciliation rows. Date, activity cashbox, movement type, and source filters scope summary totals, timeline, detail, and CSV/PDF exports. The route accepts `from`, `to`, `type`, and `source` query parameters from dashboard summary cards.
 
 ### Admin
 
