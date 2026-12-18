@@ -41,6 +41,10 @@ export default function TransportBooking() {
   const [children, setChildren] = useState<Child[]>([]);
   const [days, setDays] = useState<ServiceDay[]>([]);
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
+  const [excludedChildIds, setExcludedChildIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [bookingStep, setBookingStep] = useState<1 | 2 | 3>(1);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [showChildForm, setShowChildForm] = useState(false);
@@ -220,6 +224,19 @@ export default function TransportBooking() {
     });
   };
 
+  const participatingChildren = children.filter(
+    (child) => !excludedChildIds.has(child.id)
+  );
+
+  const toggleChildParticipation = (childId: string) => {
+    setExcludedChildIds((current) => {
+      const next = new Set(current);
+      if (next.has(childId)) next.delete(childId);
+      else next.add(childId);
+      return next;
+    });
+  };
+
   const toggleWholeWeek = (childId: string, weekId: string) => {
     const weekDays = days.filter((day) => day.weekId === weekId);
     if (weekDays.length !== 4 || weekDays.some((day) => !day.reservationOpen)) {
@@ -244,8 +261,12 @@ export default function TransportBooking() {
   };
 
   const save = async () => {
+    const participatingIds = new Set(
+      participatingChildren.map((child) => child.id)
+    );
     const legs = Object.entries(selected).flatMap(([key, directions]) => {
       const [childId, serviceDayId] = key.split(':');
+      if (!participatingIds.has(childId)) return [];
       return Array.from(directions).map((direction) => ({
         childId,
         serviceDayId,
@@ -285,28 +306,26 @@ export default function TransportBooking() {
                     ? 'El sistema tardó demasiado en guardar. Esperá unos segundos y volvé a confirmar.'
                     : 'No se pudo confirmar. Revisá los datos y volvé a intentar.'
     );
-    if (response.ok) setSelected({});
+    if (response.ok) {
+      setSelected({});
+      setBookingStep(1);
+    }
     setLoading(false);
   };
 
+  const participatingIds = new Set(
+    participatingChildren.map((child) => child.id)
+  );
   const selectedLegs = Object.entries(selected).flatMap(([key, directions]) => {
     const [childId, serviceDayId] = key.split(':');
+    if (!participatingIds.has(childId)) return [];
     return Array.from(directions).map((direction) => ({
       childId,
       serviceDayId,
       direction,
     }));
   });
-  const selectedRoundTrips = Object.values(selected).filter(
-    (directions) => directions.has('OUTBOUND') && directions.has('RETURN')
-  ).length;
-  const selectedOutbounds = Object.values(selected).filter((directions) =>
-    directions.has('OUTBOUND')
-  ).length;
-  const selectedReturns = Object.values(selected).filter((directions) =>
-    directions.has('RETURN')
-  ).length;
-  const estimatedTotal = children.reduce((total, child) => {
+  const estimatedTotal = participatingChildren.reduce((total, child) => {
     const chosen = days.filter(
       (day) => selected[`${child.id}:${day.id}`]?.size
     );
@@ -394,15 +413,15 @@ export default function TransportBooking() {
     );
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-12">
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">Transporte de verano</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Lunes a jueves · salida 9:00 · vuelta 13:40.
+            Lunes a jueves · sale 9:00 · vuelve 13:45.
             <br />
-            Valor por chica/o: $8.000 por día · $25.000 por semana completa
-            (pago único).
+            $8.000 por día · $25.000 por semana completa (pago único por
+            hija/o).
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Cuenta: {session.user?.email}
@@ -412,284 +431,385 @@ export default function TransportBooking() {
           Mis reservas
         </Link>
       </div>
-      <section className="mt-8 rounded-xl border p-5">
-        <h2 className="text-xl font-semibold">Adulto responsable</h2>
-        <div className="mt-2 space-y-1 text-sm text-muted-foreground">
-          <p>{account.name || 'Adulto responsable'}</p>
-          <p>{account.email}</p>
-          {savedPhone && !editingContact && <p>Teléfono: {savedPhone}</p>}
-        </div>
-        {editingContact ? (
-          <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <input
-              className="w-full min-w-0 rounded border p-2"
-              type="tel"
-              aria-label="Teléfono de contacto"
-              placeholder="Teléfono de contacto"
-              value={account.phone}
-              onChange={(e) =>
-                setAccount({ ...account, phone: e.target.value })
-              }
-            />
-            <Button className="w-full sm:w-auto" onClick={savePhone}>
-              Guardar teléfono
-            </Button>
-            {savedPhone && (
+
+      <nav
+        aria-label="Pasos de reserva"
+        className="mt-6 grid grid-cols-3 gap-2"
+      >
+        {[
+          ['1', 'Viajeras/os'],
+          ['2', 'Elegí los días'],
+          ['3', 'Confirmá'],
+        ].map(([number, label], index) => (
+          <div
+            key={number}
+            aria-current={bookingStep === index + 1 ? 'step' : undefined}
+            className={`rounded-lg border px-3 py-2 text-center text-sm ${
+              bookingStep === index + 1
+                ? 'border-primary bg-primary/10 font-semibold'
+                : 'text-muted-foreground'
+            }`}
+          >
+            <span className="mr-1">{number}.</span>
+            {label}
+          </div>
+        ))}
+      </nav>
+
+      {bookingStep === 1 && (
+        <>
+          <section className="mt-6 rounded-xl border p-5">
+            <h2 className="text-xl font-semibold">Adulto responsable</h2>
+            <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+              <p>{account.name || 'Adulto responsable'}</p>
+              <p>{account.email}</p>
+              {savedPhone && !editingContact && <p>Teléfono: {savedPhone}</p>}
+            </div>
+            {editingContact ? (
+              <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                <input
+                  className="w-full min-w-0 rounded border p-2"
+                  type="tel"
+                  aria-label="Teléfono de contacto"
+                  placeholder="Teléfono de contacto"
+                  value={account.phone}
+                  onChange={(e) =>
+                    setAccount({ ...account, phone: e.target.value })
+                  }
+                />
+                <Button className="w-full sm:w-auto" onClick={savePhone}>
+                  Guardar teléfono
+                </Button>
+                {savedPhone && (
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="outline"
+                    onClick={() => {
+                      setAccount({ ...account, phone: savedPhone });
+                      setEditingContact(false);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                )}
+              </div>
+            ) : (
               <Button
-                className="w-full sm:w-auto"
+                className="mt-3"
                 variant="outline"
-                onClick={() => {
-                  setAccount({ ...account, phone: savedPhone });
-                  setEditingContact(false);
-                }}
+                onClick={() => setEditingContact(true)}
               >
-                Cancelar
+                Editar info
               </Button>
             )}
-          </div>
-        ) : (
-          <Button
-            className="mt-3"
-            variant="outline"
-            onClick={() => setEditingContact(true)}
-          >
-            Editar info
-          </Button>
-        )}
-      </section>
-      <section className="mt-8 rounded-xl border p-5">
-        <h2 className="text-xl font-semibold">Hijas/os</h2>
-        {children.length ? (
-          <ul className="mt-3 space-y-2">
-            {children.map((child) => (
-              <li key={child.id} className="rounded border p-3">
-                <p className="font-medium">
-                  {child.name} {child.lastName} ·{' '}
-                  {getCycle2027GroupLabel(
-                    child.cycle2027Group ??
-                      child.transportGroup ??
-                      suggestCycle2027Group(child.birthDate) ??
-                      ''
-                  ) || 'Grupo pendiente'}
-                </p>
-                {editingChildId === child.id ? (
-                  <div className="mt-3 grid gap-2 sm:max-w-xl">
-                    <Cycle2027GroupField
-                      birthDate={child.birthDate?.slice(0, 10) ?? ''}
-                      value={
-                        groups[child.id] ??
-                        child.cycle2027Group ??
-                        child.transportGroup ??
-                        suggestCycle2027Group(child.birthDate)
-                      }
-                      manual={child.cycle2027GroupManual ?? false}
-                      onChange={(group, _manual, confirmed) => {
-                        setGroups((current) => ({
-                          ...current,
-                          [child.id]: group ?? '',
-                        }));
-                        setGroupConfirmations((current) => ({
-                          ...current,
-                          [child.id]: confirmed,
-                        }));
-                      }}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        disabled={
-                          !(
+          </section>
+
+          <section className="mt-5 rounded-xl border p-5">
+            <h2 className="text-xl font-semibold">¿Quiénes viajan?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Elegí las hijas o los hijos que vas a inscribir esta semana.
+            </p>
+            {children.length ? (
+              <ul className="mt-3 space-y-2">
+                {children.map((child) => (
+                  <li key={child.id} className="rounded-lg border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-medium">
+                          {child.name} {child.lastName} ·{' '}
+                          {getCycle2027GroupLabel(
+                            child.cycle2027Group ??
+                              child.transportGroup ??
+                              suggestCycle2027Group(child.birthDate) ??
+                              ''
+                          ) || 'Grupo pendiente'}
+                        </p>
+                        <Button
+                          className="mt-1 h-auto p-0 text-sm underline"
+                          variant="ghost"
+                          onClick={() =>
+                            setEditingChildId(
+                              editingChildId === child.id ? null : child.id
+                            )
+                          }
+                        >
+                          {editingChildId === child.id
+                            ? 'Cerrar edición'
+                            : 'Editar info'}
+                        </Button>
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={!excludedChildIds.has(child.id)}
+                        onClick={() => toggleChildParticipation(child.id)}
+                        className={`rounded-md border px-4 py-2 text-sm font-medium ${!excludedChildIds.has(child.id) ? 'border-primary bg-primary/10' : 'bg-background'}`}
+                      >
+                        {!excludedChildIds.has(child.id)
+                          ? '✓ Viaja'
+                          : 'No viaja'}
+                      </button>
+                    </div>
+                    {editingChildId === child.id && (
+                      <div className="mt-3 grid gap-2 sm:max-w-xl">
+                        <Cycle2027GroupField
+                          birthDate={child.birthDate?.slice(0, 10) ?? ''}
+                          value={
                             groups[child.id] ??
                             child.cycle2027Group ??
                             child.transportGroup ??
                             suggestCycle2027Group(child.birthDate)
-                          )
-                        }
-                        onClick={() => saveChildGroup(child)}
-                      >
-                        Guardar info
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setEditingChildId(null);
-                          setGroups((current) => {
-                            const next = { ...current };
-                            delete next[child.id];
-                            return next;
-                          });
-                          setGroupConfirmations((current) => {
-                            const next = { ...current };
-                            delete next[child.id];
-                            return next;
-                          });
-                        }}
-                      >
-                        Cancelar
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Button
-                    className="mt-2 h-auto p-0 text-sm underline"
-                    variant="ghost"
-                    onClick={() => setEditingChildId(child.id)}
-                  >
-                    Editar info
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Todavía no hay chicos cargados en esta cuenta.
-          </p>
-        )}
-        {showChildForm ? (
-          <form onSubmit={addChild} className="mt-4 grid gap-2 sm:grid-cols-2">
-            <input
-              className="rounded border p-2"
-              placeholder="Nombre"
-              value={newChild.name}
-              onChange={(e) =>
-                setNewChild({ ...newChild, name: e.target.value })
-              }
-              required
-            />
-            <input
-              className="rounded border p-2"
-              placeholder="Apellido"
-              value={newChild.lastName}
-              onChange={(e) =>
-                setNewChild({ ...newChild, lastName: e.target.value })
-              }
-              required
-            />
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              Fecha de nacimiento
-              <input
-                className="rounded border p-2"
-                type="date"
-                value={newChild.birthDate}
-                onChange={(event) =>
-                  setNewChild({
-                    ...newChild,
-                    birthDate: event.target.value,
-                    group: '',
-                    groupConfirmed: false,
-                  })
-                }
-                required
-              />
-              <span className="text-xs text-muted-foreground">
-                Se usa para sugerir el grupo del ciclo 2027.
-              </span>
-            </label>
-            <div className="sm:col-span-2">
-              <Cycle2027GroupField
-                birthDate={newChild.birthDate}
-                value={newChild.group || null}
-                manual={newChild.groupConfirmed}
-                onChange={(group, _manual, confirmed) =>
-                  setNewChild((current) => ({
-                    ...current,
-                    group: group ?? '',
-                    groupConfirmed: confirmed,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
-              <Button disabled={!newChild.birthDate || !newChild.group}>
-                Guardar hija/o
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setShowChildForm(false);
-                  setMessage('');
-                }}
-              >
-                Cancelar
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <Button
-            className="mt-4"
-            variant="outline"
-            onClick={() => setShowChildForm(true)}
-          >
-            Agregar hija/o
-          </Button>
-        )}
-      </section>
-      <section className="mt-8">
-        <h2 className="text-xl font-semibold">Elegí los días</h2>
-        {!children.length && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Agregá o cargá un chico en tu cuenta para continuar.
-          </p>
-        )}
-        <div className="mt-4 space-y-5">
-          {serviceWeeks.map((week) => (
-            <section key={week.id} className="rounded-xl border p-4">
-              <h3 className="text-lg font-semibold">{week.name}</h3>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {children.map((child) => {
-                  const isWholeWeekSelected = week.days.every(
-                    (day) => selected[`${child.id}:${day.id}`]?.size === 2
-                  );
-                  return (
-                    <Button
-                      key={child.id}
-                      variant="outline"
-                      className="text-sm"
-                      disabled={
-                        week.days.length !== 4 ||
-                        week.days.some((day) => !day.reservationOpen)
-                      }
-                      onClick={() => toggleWholeWeek(child.id, week.id)}
-                    >
-                      {isWholeWeekSelected ? 'Quitar' : 'Reservar'} toda la
-                      semana · {child.name}
-                    </Button>
-                  );
-                })}
-              </div>
-              {week.days.map((day) => (
-                <article key={day.id} className="rounded-xl border p-4">
-                  <div className="font-medium">
-                    {new Date(`${day.date}T12:00:00`).toLocaleDateString(
-                      'es-AR',
-                      {
-                        weekday: 'long',
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      }
+                          }
+                          manual={child.cycle2027GroupManual ?? false}
+                          onChange={(group, _manual, confirmed) => {
+                            setGroups((current) => ({
+                              ...current,
+                              [child.id]: group ?? '',
+                            }));
+                            setGroupConfirmations((current) => ({
+                              ...current,
+                              [child.id]: confirmed,
+                            }));
+                          }}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            disabled={
+                              !(
+                                groups[child.id] ??
+                                child.cycle2027Group ??
+                                child.transportGroup ??
+                                suggestCycle2027Group(child.birthDate)
+                              )
+                            }
+                            onClick={() => saveChildGroup(child)}
+                          >
+                            Guardar info
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingChildId(null);
+                              setGroups((current) => {
+                                const next = { ...current };
+                                delete next[child.id];
+                                return next;
+                              });
+                              setGroupConfirmations((current) => {
+                                const next = { ...current };
+                                delete next[child.id];
+                                return next;
+                              });
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                        </div>
+                      </div>
                     )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Todavía no hay hijas/os cargados en esta cuenta.
+              </p>
+            )}
+            {showChildForm ? (
+              <form
+                onSubmit={addChild}
+                className="mt-4 grid gap-2 sm:grid-cols-2"
+              >
+                <input
+                  className="rounded border p-2"
+                  placeholder="Nombre"
+                  value={newChild.name}
+                  onChange={(e) =>
+                    setNewChild({ ...newChild, name: e.target.value })
+                  }
+                  required
+                />
+                <input
+                  className="rounded border p-2"
+                  placeholder="Apellido"
+                  value={newChild.lastName}
+                  onChange={(e) =>
+                    setNewChild({ ...newChild, lastName: e.target.value })
+                  }
+                  required
+                />
+                <label className="grid gap-1 text-sm sm:col-span-2">
+                  Fecha de nacimiento
+                  <input
+                    className="rounded border p-2"
+                    type="date"
+                    value={newChild.birthDate}
+                    onChange={(event) =>
+                      setNewChild({
+                        ...newChild,
+                        birthDate: event.target.value,
+                        group: '',
+                        groupConfirmed: false,
+                      })
+                    }
+                    required
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    Se usa para sugerir el grupo del ciclo 2027.
+                  </span>
+                </label>
+                <div className="sm:col-span-2">
+                  <Cycle2027GroupField
+                    birthDate={newChild.birthDate}
+                    value={newChild.group || null}
+                    manual={newChild.groupConfirmed}
+                    onChange={(group, _manual, confirmed) =>
+                      setNewChild((current) => ({
+                        ...current,
+                        group: group ?? '',
+                        groupConfirmed: confirmed,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+                  <Button disabled={!newChild.birthDate || !newChild.group}>
+                    Guardar hija/o
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setShowChildForm(false);
+                      setMessage('');
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <Button
+                className="mt-4"
+                variant="outline"
+                onClick={() => setShowChildForm(true)}
+              >
+                Agregar hija/o
+              </Button>
+            )}
+          </section>
+          <div className="mt-5 flex justify-end">
+            {(account.phone.trim().length < 6 ||
+              savedPhone.trim() !== account.phone.trim()) && (
+              <p className="mr-3 self-center text-sm text-muted-foreground">
+                Guardá un teléfono de contacto válido para continuar.
+              </p>
+            )}
+            <Button
+              disabled={
+                !participatingChildren.length ||
+                !days.length ||
+                account.phone.trim().length < 6 ||
+                savedPhone.trim() !== account.phone.trim()
+              }
+              onClick={() => {
+                setMessage('');
+                setBookingStep(2);
+              }}
+            >
+              Siguiente · elegir días
+            </Button>
+          </div>
+        </>
+      )}
+
+      {bookingStep === 2 && (
+        <section className="mt-6">
+          <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold">Elegí tus días</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Tocá el nombre para incluir o sacar a cada hija/o en ese día.
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => setBookingStep(1)}>
+              Editar viajeras/os
+            </Button>
+          </header>
+          <a
+            className="mb-4 inline-flex max-w-full items-start gap-2 rounded-lg border p-3 text-sm underline"
+            href="https://www.google.com/maps/place/Eco+Taxi/@-40.157485,-71.3546432,329m/data=!3m1!1e3!4m10!1m2!2m1!1sPlaza+San+Mart%C3%ADn,+a+mitad+de+cuadra+sobre+Avenida+San+Mart%C3%ADn,+frente+a+los+taxis,+San+Mart%C3%ADn+de+los+Andes!3m6!1s0x96110f762ef34d39:0x22d6dbeb290da75d!8m2!3d-40.1572206!4d-71.3523552!15sCmxQbGF6YSBTYW4gTWFydMOtbiwgYSBtaXRhZCBkZSBjdWFkcmEgc29icmUgQXZlbmlkYSBTYW4gTWFydMOtbiwgZnJlbnRlIGEgbG9zIHRheGlzLCBTYW4gTWFydMOtbiBkZSBsb3MgQW5kZXNaayJpcGxhemEgc2FuIG1hcnTDrW4gYSBtaXRhZCBkZSBjdWFkcmEgc29icmUgYXZlbmlkYSBzYW4gbWFydMOtbiBmcmVudGUgYSBsb3MgdGF4aXMgc2FuIG1hcnTDrW4gZGUgbG9zIGFuZGVzkgEWdHJhbnNwb3J0YXRpb25fc2VydmljZZoBI0NoWkRTVWhOTUc5blMwVkpRMEZuU1VRNWFuVjFibUZSRUFF4AEA-gEECAAQOg!16s%2Fg%2F11h4dg0f2_?entry=ttu&g_ep=EgoyMDI2MTIxNi4wIKXMDSoASAFQAw%3D%3D"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span aria-hidden="true">📍</span>
+            <span>
+              <strong>Punto de encuentro</strong>
+              <br />
+              Plaza San Martín, a mitad de cuadra sobre Av. San Martín, frente a
+              los taxis.
+            </span>
+          </a>
+          {serviceWeeks.map((week) => {
+            const weekOpen =
+              week.days.length === 4 &&
+              week.days.every((day) => day.reservationOpen);
+            const weekSelected =
+              participatingChildren.length > 0 &&
+              participatingChildren.every(
+                (child) =>
+                  week.days.length === 4 &&
+                  week.days.every(
+                    (day) => selected[`${child.id}:${day.id}`]?.size === 2
+                  )
+              );
+            return (
+              <section
+                key={week.id}
+                className="mb-5 rounded-xl border p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xl font-semibold">{week.name}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      $8.000 por día · $25.000 si reserva los cuatro días (pago
+                      único).
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {day.reservationOpen
-                      ? `Reservas hasta ${new Intl.DateTimeFormat('es-AR', {
-                          timeZone: 'America/Argentina/Buenos_Aires',
-                          weekday: 'long',
-                          day: 'numeric',
-                          month: 'long',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        }).format(
-                          new Date(day.reservationDeadline)
-                        )} (12 horas antes).`
-                      : 'El plazo para reservar este día ya cerró.'}
-                  </p>
-                  <div className="mt-2 space-y-0.5">
-                    {Array.from(
+                  <Button
+                    disabled={!weekOpen}
+                    variant={weekSelected ? 'primary' : 'outline'}
+                    onClick={() => {
+                      const shouldRemove = weekSelected;
+                      setSelected((current) => {
+                        const next = { ...current };
+                        for (const child of participatingChildren)
+                          for (const day of week.days) {
+                            const key = `${child.id}:${day.id}`;
+                            if (shouldRemove) delete next[key];
+                            else next[key] = new Set(['OUTBOUND', 'RETURN']);
+                          }
+                        return next;
+                      });
+                    }}
+                  >
+                    {weekSelected
+                      ? 'Quitar semana completa'
+                      : 'Toda la semana para todas/os'}
+                  </Button>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {week.days.map((day) => {
+                    const dayLabel = new Date(
+                      `${day.date}T12:00:00`
+                    ).toLocaleDateString('es-AR', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                    });
+                    const groupsForDay = Array.from(
                       new Set(
-                        children
+                        participatingChildren
                           .map(
                             (child) =>
                               child.cycle2027Group ??
@@ -698,110 +818,269 @@ export default function TransportBooking() {
                           )
                           .filter((group): group is string => Boolean(group))
                       )
-                    ).map((group) => {
-                      const destination = day.destinations.find(
-                        (item) => item.groupName === group
-                      );
-                      return (
-                        <p
-                          key={group}
-                          className="text-xs text-muted-foreground"
-                        >
-                          {getCycle2027GroupLabel(group)}:{' '}
-                          {destination?.destination ?? 'Destino pendiente'}
-                        </p>
-                      );
-                    })}
-                  </div>
-                  {children.map((child) => (
-                    <div
-                      key={child.id}
-                      className="mt-3 grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          {child.name} {child.lastName}
-                        </p>
-                      </div>
-                      <div
-                        role="group"
-                        aria-label={`Viaje de ${child.name}`}
-                        className="inline-grid w-full grid-cols-3 overflow-hidden rounded-md border sm:w-auto"
+                    );
+                    return (
+                      <article
+                        key={day.id}
+                        className="rounded-xl border bg-card p-4 shadow-sm"
                       >
-                        {[
-                          {
-                            label: 'Ida y vuelta',
-                            directions: ['OUTBOUND', 'RETURN'],
-                          },
-                          { label: 'Solo ida', directions: ['OUTBOUND'] },
-                          { label: 'Solo vuelta', directions: ['RETURN'] },
-                        ].map((option, index) => {
-                          const current = selected[`${child.id}:${day.id}`];
-                          const active =
-                            current?.size === option.directions.length &&
-                            option.directions.every((direction) =>
-                              current.has(direction)
-                            );
-                          return (
-                            <button
-                              key={option.label}
-                              type="button"
-                              aria-pressed={active}
-                              disabled={!day.reservationOpen}
-                              className={`px-2 py-1.5 text-[11px] leading-tight transition-colors sm:text-xs ${
-                                index > 0 ? 'border-l' : ''
-                              } ${
-                                active
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'bg-background hover:bg-muted'
-                              } disabled:cursor-not-allowed disabled:opacity-50`}
-                              onClick={() =>
-                                setTripDirections(
-                                  child.id,
-                                  day.id,
-                                  active ? [] : option.directions
-                                )
-                              }
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-lg font-bold capitalize">
+                              {dayLabel}
+                            </h4>
+                            <p className="mt-1 text-sm font-medium">
+                              Sale 9:00 · vuelve 13:45
+                            </p>
+                          </div>
+                          <details className="relative shrink-0">
+                            <summary
+                              aria-label={`Ver actividad y destino de ${dayLabel}`}
+                              className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border text-lg font-bold"
                             >
-                              {option.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                              !
+                            </summary>
+                            <div className="absolute right-0 z-10 mt-2 w-64 rounded-lg border bg-background p-3 shadow-lg">
+                              <p className="mb-2 font-semibold">
+                                Actividad y destino
+                              </p>
+                              {groupsForDay.map((group) => {
+                                const destination = day.destinations.find(
+                                  (item) => item.groupName === group
+                                );
+                                return (
+                                  <div key={group} className="mb-2 last:mb-0">
+                                    <p className="font-bold">
+                                      {getCycle2027GroupLabel(group)}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                      {destination?.destination ??
+                                        'Lugar a confirmar'}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </details>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {day.reservationOpen
+                            ? `Podés reservar hasta las 19:00 del día anterior (${new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day.reservationDeadline))}).`
+                            : 'El plazo para reservar este día ya cerró.'}
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {participatingChildren.map((child) => {
+                            const directions =
+                              selected[`${child.id}:${day.id}`];
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                aria-pressed={Boolean(directions?.size)}
+                                disabled={!day.reservationOpen}
+                                onClick={() =>
+                                  setTripDirections(
+                                    child.id,
+                                    day.id,
+                                    directions?.size
+                                      ? []
+                                      : ['OUTBOUND', 'RETURN']
+                                  )
+                                }
+                                className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${directions?.size ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
+                              >
+                                {directions?.size ? '✓ ' : '□ '}
+                                {child.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {participatingChildren
+                          .filter(
+                            (child) => selected[`${child.id}:${day.id}`]?.size
+                          )
+                          .map((child) => {
+                            const directions =
+                              selected[`${child.id}:${day.id}`];
+                            const tripValue =
+                              directions?.size === 2
+                                ? 'both'
+                                : directions?.has('OUTBOUND')
+                                  ? 'outbound'
+                                  : 'return';
+                            return (
+                              <label
+                                key={child.id}
+                                className="mt-3 flex items-center justify-between gap-3 text-sm"
+                              >
+                                <span>{child.name} · tramo</span>
+                                <select
+                                  aria-label={`Tramo de ${child.name} el ${dayLabel}`}
+                                  className="max-w-44 rounded-md border bg-background p-2"
+                                  value={tripValue}
+                                  onChange={(event) =>
+                                    setTripDirections(
+                                      child.id,
+                                      day.id,
+                                      event.target.value === 'both'
+                                        ? ['OUTBOUND', 'RETURN']
+                                        : [
+                                            event.target.value === 'outbound'
+                                              ? 'OUTBOUND'
+                                              : 'RETURN',
+                                          ]
+                                    )
+                                  }
+                                >
+                                  <option value="both">Ida y vuelta</option>
+                                  <option value="outbound">Solo ida</option>
+                                  <option value="return">Solo vuelta</option>
+                                </select>
+                              </label>
+                            );
+                          })}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+          <div className="mt-5 flex flex-wrap justify-between gap-2">
+            <Button variant="outline" onClick={() => setBookingStep(1)}>
+              Atrás
+            </Button>
+            <Button
+              disabled={!selectedLegs.length}
+              onClick={() => {
+                setMessage('');
+                setBookingStep(3);
+              }}
+            >
+              Siguiente · revisar reserva
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {bookingStep === 3 && (
+        <section className="mt-6 rounded-xl border p-5">
+          <h2 className="text-2xl font-bold">Revisá tu reserva</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Confirmá quién viaja cada día antes de guardar.
+          </p>
+          <div className="mt-4 space-y-3">
+            {participatingChildren
+              .filter((child) =>
+                days.some((day) => selected[`${child.id}:${day.id}`]?.size)
+              )
+              .map((child) => {
+                const chosen = days.filter(
+                  (day) => selected[`${child.id}:${day.id}`]?.size
+                );
+                const directionCounts = new Map(
+                  chosen.map((day) => [
+                    day.id,
+                    selected[`${child.id}:${day.id}`]?.size ?? 0,
+                  ])
+                );
+                const childTotal = priceSelectedDays(
+                  chosen.map((day) => ({
+                    id: day.id,
+                    date: day.date,
+                    dailyPrice: day.dailyPrice ?? 8000,
+                    fourDayPrice: day.fourDayPrice,
+                    periodId: day.weekId,
+                  })),
+                  directionCounts
+                ).reduce((sum, item) => sum + item.price, 0);
+                return (
+                  <article key={child.id} className="rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold">
+                        {child.name} {child.lastName} ·{' '}
+                        {getCycle2027GroupLabel(
+                          child.cycle2027Group ?? child.transportGroup ?? ''
+                        )}
+                      </p>
+                      <p className="font-semibold">
+                        ${childTotal.toLocaleString('es-AR')}
+                      </p>
                     </div>
-                  ))}
-                </article>
-              ))}
-            </section>
-          ))}
-        </div>
-        {!!children.length && !!days.length && (
-          <div className="mt-5 rounded-xl border p-4">
-            <h3 className="font-semibold">Revisá tu reserva</h3>
-            <p className="mt-1 text-sm">
-              {selectedRoundTrips} ida y vuelta ·{' '}
-              {selectedOutbounds - selectedRoundTrips} solo ida ·{' '}
-              {selectedReturns - selectedRoundTrips} solo vuelta · total
-              estimado ${estimatedTotal.toLocaleString('es-AR')}
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {chosen.map((day) => {
+                        const directions = selected[`${child.id}:${day.id}`];
+                        const directionLabel =
+                          directions?.size === 2
+                            ? 'Ida y vuelta'
+                            : directions?.has('OUTBOUND')
+                              ? 'Solo ida'
+                              : 'Solo vuelta';
+                        return (
+                          <li key={day.id}>
+                            {new Date(
+                              `${day.date}T12:00:00`
+                            ).toLocaleDateString('es-AR', {
+                              weekday: 'long',
+                              day: 'numeric',
+                              month: 'long',
+                            })}{' '}
+                            · {directionLabel}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </article>
+                );
+              })}
+          </div>
+          <div className="mt-4 rounded-lg bg-muted/50 p-4">
+            <p className="text-lg font-bold">
+              Total estimado: ${estimatedTotal.toLocaleString('es-AR')}
             </p>
-            <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              Cada día cuesta $8.000 por chica/o, sea solo ida, solo vuelta o
-              ida y vuelta. Los cuatro días cuestan $25.000 por chica/o y se
-              pagan juntos en un único pago. El pago se hace en el lugar.
+            <p className="mt-1 text-sm text-muted-foreground">
+              $8.000 por hija/o por día, ida, vuelta o ambos. Los cuatro días
+              cuestan $25.000 por hija/o, en un único pago. El pago se hace en
+              el lugar.
             </p>
+            <p className="mt-2 text-sm">
+              Adulto responsable: {account.name || account.email} ·{' '}
+              {account.phone || 'Falta guardar teléfono'}
+            </p>
+            <Button
+              className="mt-2"
+              variant="outline"
+              onClick={() => {
+                setBookingStep(1);
+                setEditingContact(true);
+              }}
+            >
+              Editar contacto
+            </Button>
+            {!savedPhone && account.phone.trim().length >= 6 && (
+              <Button className="mt-2" variant="outline" onClick={savePhone}>
+                Guardar teléfono
+              </Button>
+            )}
+          </div>
+          <div className="mt-5 flex flex-wrap justify-between gap-2">
+            <Button variant="outline" onClick={() => setBookingStep(2)}>
+              Atrás · editar días
+            </Button>
             <Button
               disabled={
                 loading ||
                 !selectedLegs.length ||
-                account.phone.trim().length < 6
+                account.phone.trim().length < 6 ||
+                savedPhone.trim() !== account.phone.trim()
               }
               onClick={save}
             >
-              Confirmar viajes
+              {loading ? 'Guardando…' : 'Confirmar viajes'}
             </Button>
           </div>
-        )}
-      </section>
+        </section>
+      )}
       {message && (
         <p role="status" className="mt-4 text-sm">
           {message}

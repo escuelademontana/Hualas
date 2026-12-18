@@ -192,18 +192,21 @@ Database integrity notes:
   if the account also has professor capability.
   Families enter each child's name, surname, and birth date once. The 2027
   cycle group is suggested from the date; a different choice requires an extra
-  confirmation and is recorded as a manual assignment. Families can select all
-  four service days for a child at once or select a round trip, outbound-only,
-  or return-only for each day. The fare is fixed at $8,000 per child per day,
-  regardless of direction, or $25,000 per child for all four service days as
-  one weekly payment. The weekly fare is never presented or collected as daily
-  installments; daily and full-week bookings are collected separately for each
-  child in a family account.
-  The booking screen shows only the destination for each
-  child's assigned group. Its family summary keeps the adult contact details
+  confirmation and is recorded as a manual assignment. Booking is a three-step
+  flow: choose participating children, select travel from per-day cards, and
+  review the family reservation before confirming. Each day has one toggle per
+  child, a whole-week shortcut for participating children, and a compact
+  direction selector for ida y vuelta, solo ida, or solo vuelta. The fare is
+  fixed at $8,000 per child per day, regardless of direction, or $25,000 per
+  child for all four service days as one weekly payment. The weekly fare is
+  never presented or collected as daily installments; daily and full-week
+  bookings are collected separately for each child in a family account.
+  The booking screen shows only the destination for each participating child's
+  assigned group behind the day information control and links the meeting point
+  to the Eco Taxi pin at Plaza San Martín. Its family summary keeps the adult contact details
   and each child's name/group visible, with edits opened only from “Editar
   info”. The day list shows weekday and full date without repeating the daily
-  price; the page introduction states Monday–Thursday, 9:00 departure, 13:40
+  price; the page introduction states Monday–Thursday, 9:00 departure, 13:45
   return, $8,000 per day, and $25,000 per week. The add-child form stays closed
   until a family opens it with the “Agregar hija/o” button and closes after a
   successful save.
