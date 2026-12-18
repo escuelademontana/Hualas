@@ -7,13 +7,16 @@ import {
 } from '../schedule';
 
 describe('transport schedule', () => {
-  it('sets Monday departure to 9:00 in Buenos Aires and closes bookings 12 hours before', () => {
+  it('sets Monday departure to 9:00 in Buenos Aires and closes bookings Sunday at 19:00', () => {
     const departure = getTransportDepartureAt('2026-12-07');
     const deadline = getTransportReservationDeadline('2026-12-07');
 
     expect(departure.toISOString()).toBe('2026-12-07T12:00:00.000Z');
-    expect(deadline.toISOString()).toBe('2026-12-07T00:00:00.000Z');
-    expect(isTransportReservationOpen('2026-12-07', deadline)).toBe(true);
+    expect(deadline.toISOString()).toBe('2026-12-06T22:00:00.000Z');
+    expect(
+      isTransportReservationOpen('2026-12-07', new Date(deadline.getTime() - 1))
+    ).toBe(true);
+    expect(isTransportReservationOpen('2026-12-07', deadline)).toBe(false);
     expect(
       isTransportReservationOpen('2026-12-07', new Date(deadline.getTime() + 1))
     ).toBe(false);

@@ -248,7 +248,8 @@ Database integrity notes:
   Service runs Monday through Thursday at 9:00 Argentina time. A day costs
   $8,000 per child for one or both directions; reserving all four days of a
   week costs $25,000. Families can reserve or cancel an unpaid
-  leg or round trip until 12 hours before departure. General admins assign or
+  leg or round trip until 19:00 Argentina time on the previous day; at 19:00,
+  reservations for the following service day close. General admins assign or
   revoke transport admin access from the “Permisos” tab at `/transporte/admin`;
   each permission grant, edit, and revocation is
   logged in `DbAuditLog`. `TransportAdminGrant` stores its four separate

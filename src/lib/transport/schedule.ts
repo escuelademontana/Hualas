@@ -1,6 +1,6 @@
 export const TRANSPORT_TIME_ZONE = 'America/Argentina/Buenos_Aires';
 export const TRANSPORT_DEPARTURE_HOUR = 9;
-export const TRANSPORT_RESERVATION_CUTOFF_HOURS = 12;
+export const TRANSPORT_RESERVATION_CUTOFF_HOUR = 19;
 
 function dateKey(value: Date | string) {
   return typeof value === 'string'
@@ -84,15 +84,20 @@ export function getTransportDepartureAt(value: Date | string) {
 }
 
 export function getTransportReservationDeadline(value: Date | string) {
-  return new Date(
-    getTransportDepartureAt(value).getTime() -
-      TRANSPORT_RESERVATION_CUTOFF_HOURS * 60 * 60 * 1000
+  const [year, month, day] = dateKey(value).split('-').map(Number);
+  const previousDayAtCutoffAsUtc = Date.UTC(
+    year,
+    month - 1,
+    day - 1,
+    TRANSPORT_RESERVATION_CUTOFF_HOUR
   );
+  const offset = timeZoneOffsetAt(new Date(previousDayAtCutoffAsUtc));
+  return new Date(previousDayAtCutoffAsUtc - offset);
 }
 
 export function isTransportReservationOpen(
   value: Date | string,
   now = new Date()
 ) {
-  return now.getTime() <= getTransportReservationDeadline(value).getTime();
+  return now.getTime() < getTransportReservationDeadline(value).getTime();
 }
