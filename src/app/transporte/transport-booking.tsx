@@ -677,7 +677,8 @@ export default function TransportBooking() {
             <div>
               <h2 className="text-2xl font-bold">Elegí tus días</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Tocá el nombre para incluir o sacar a cada hija/o en ese día.
+                Tocá un día para reservarlo para todas/os. Después podés ajustar
+                cada hija/o.
               </p>
             </div>
             <Button variant="outline" onClick={() => setBookingStep(1)}>
@@ -698,6 +699,9 @@ export default function TransportBooking() {
               los taxis.
             </span>
           </a>
+          <p className="mb-4 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+            ⏰ Podés reservar hasta las 19:00 del día anterior.
+          </p>
           {serviceWeeks.map((week) => {
             const weekOpen =
               week.days.length === 4 &&
@@ -767,20 +771,66 @@ export default function TransportBooking() {
                           .filter((group): group is string => Boolean(group))
                       )
                     );
+                    const selectedChildrenCount = participatingChildren.filter(
+                      (child) => selected[`${child.id}:${day.id}`]?.size
+                    ).length;
+                    const allChildrenSelected =
+                      participatingChildren.length > 0 &&
+                      selectedChildrenCount === participatingChildren.length;
                     return (
                       <article
                         key={day.id}
-                        className="rounded-xl border bg-card p-4 shadow-sm"
+                        className={`rounded-xl border bg-card p-4 shadow-sm transition-colors ${selectedChildrenCount ? 'border-primary bg-primary/5' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h4 className="text-lg font-bold capitalize">
-                              {dayLabel}
-                            </h4>
-                            <p className="mt-1 text-sm font-medium">
-                              Sale 9:00 · vuelve 13:45
-                            </p>
-                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={allChildrenSelected}
+                            aria-label={
+                              allChildrenSelected
+                                ? `Quitar reserva del ${dayLabel} para todas/os`
+                                : `Reservar el ${dayLabel} para todas/os`
+                            }
+                            disabled={!day.reservationOpen}
+                            onClick={() => {
+                              const shouldRemove = allChildrenSelected;
+                              setSelected((current) => {
+                                const next = { ...current };
+                                for (const child of participatingChildren) {
+                                  const key = `${child.id}:${day.id}`;
+                                  if (shouldRemove) delete next[key];
+                                  else if (!next[key]?.size)
+                                    next[key] = new Set(['OUTBOUND', 'RETURN']);
+                                }
+                                return next;
+                              });
+                            }}
+                            className={`flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left transition-colors ${allChildrenSelected ? 'text-primary' : 'hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border text-lg font-bold ${allChildrenSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}
+                            >
+                              {allChildrenSelected ? '✓' : '+'}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-lg font-bold capitalize">
+                                {dayLabel}
+                              </span>
+                              <span className="mt-1 block text-sm font-medium text-foreground">
+                                Sale 9:00 · vuelve 13:45
+                              </span>
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                {selectedChildrenCount ===
+                                  participatingChildren.length &&
+                                selectedChildrenCount > 0
+                                  ? 'Día reservado para todas/os'
+                                  : selectedChildrenCount > 0
+                                    ? `${selectedChildrenCount} de ${participatingChildren.length} viajan · tocar para completar`
+                                    : 'Tocar para reservar el día'}
+                              </span>
+                            </span>
+                          </button>
                           <details className="relative shrink-0">
                             <summary
                               aria-label={`Ver actividad y destino de ${dayLabel}`}
@@ -811,11 +861,11 @@ export default function TransportBooking() {
                             </div>
                           </details>
                         </div>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {day.reservationOpen
-                            ? `Podés reservar hasta las 19:00 del día anterior (${new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day.reservationDeadline))}).`
-                            : 'El plazo para reservar este día ya cerró.'}
-                        </p>
+                        {!day.reservationOpen && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Este día ya cerró.
+                          </p>
+                        )}
                         <div className="mt-4 flex flex-wrap gap-2">
                           {participatingChildren.map((child) => {
                             const directions =
@@ -835,11 +885,11 @@ export default function TransportBooking() {
                                       : ['OUTBOUND', 'RETURN']
                                   )
                                 }
-                                className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${directions?.size ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
+                                className={`min-h-10 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${directions?.size ? 'border-primary bg-primary/10 text-foreground' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
                               >
                                 {directions?.size
-                                  ? `✓ Reservada · ${child.name} ${child.lastName ?? ''}`
-                                  : `Reservar · ${child.name} ${child.lastName ?? ''}`}
+                                  ? `✓ ${child.name} ${child.lastName ?? ''}`
+                                  : `□ ${child.name} ${child.lastName ?? ''}`}
                               </button>
                             );
                           })}
