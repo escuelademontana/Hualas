@@ -11,7 +11,6 @@ import {
 } from '@/lib/cycle-2027-groups';
 import { getTransportFleetPlan } from '@/lib/transport/fleet';
 import { getFullWeekChildIds } from '@/lib/transport/pricing';
-import AraucanaIntegration from './araucana-integration';
 
 const getFamilyId = (trip: any) =>
   trip.reservation.userId ??
@@ -65,9 +64,7 @@ function formatTransportServiceDay(date: string | Date) {
 
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
-  const [activeTab, setActiveTab] = useState<
-    'gestion' | 'permisos' | 'araucana'
-  >('gestion');
+  const [activeTab, setActiveTab] = useState<'gestion' | 'permisos'>('gestion');
   const [message, setMessage] = useState('');
   const [weekName, setWeekName] = useState('');
   const [start, setStart] = useState('');
@@ -299,15 +296,6 @@ export default function TransportAdminPanel() {
         >
           Operación
         </Button>
-        {data.isAdmin && (
-          <Button
-            type="button"
-            variant={activeTab === 'araucana' ? 'primary' : 'outline'}
-            onClick={() => setActiveTab('araucana')}
-          >
-            Araucana
-          </Button>
-        )}
         {data.isAdmin && (
           <Button
             type="button"
@@ -1060,9 +1048,6 @@ export default function TransportAdminPanel() {
           </p>
           <TransportAdminGrants />
         </section>
-      )}
-      {activeTab === 'araucana' && data.isAdmin && (
-        <AraucanaIntegration weeks={data.weeks} />
       )}
     </main>
   );
