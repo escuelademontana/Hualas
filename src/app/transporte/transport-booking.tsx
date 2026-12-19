@@ -418,13 +418,8 @@ export default function TransportBooking() {
         <div>
           <h1 className="text-3xl font-bold">Transporte de verano</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Lunes a jueves · sale 9:00 · vuelve 13:45.
-            <br />
             $8.000 por día · $25.000 por semana completa (pago único por
             hija/o).
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Cuenta: {session.user?.email}
           </p>
         </div>
         <Link href="/transporte/mis-reservas" className="text-sm underline">
@@ -440,70 +435,34 @@ export default function TransportBooking() {
           ['1', 'Viajeras/os'],
           ['2', 'Elegí los días'],
           ['3', 'Confirmá'],
-        ].map(([number, label], index) => (
-          <div
-            key={number}
-            aria-current={bookingStep === index + 1 ? 'step' : undefined}
-            className={`rounded-lg border px-3 py-2 text-center text-sm ${
-              bookingStep === index + 1
-                ? 'border-primary bg-primary/10 font-semibold'
-                : 'text-muted-foreground'
-            }`}
-          >
-            <span className="mr-1">{number}.</span>
-            {label}
-          </div>
-        ))}
+        ].map(([number, label], index) => {
+          const targetStep = (index + 1) as 1 | 2 | 3;
+          const unavailable =
+            (targetStep === 2 && !participatingChildren.length) ||
+            (targetStep === 3 && !selectedLegs.length);
+          return (
+            <button
+              key={number}
+              type="button"
+              aria-current={bookingStep === targetStep ? 'step' : undefined}
+              aria-label={`Paso ${number}: ${label}`}
+              disabled={unavailable}
+              onClick={() => setBookingStep(targetStep)}
+              className={`min-h-11 rounded-lg border px-2 py-2 text-center text-sm transition-colors ${
+                bookingStep === targetStep
+                  ? 'border-primary bg-primary/10 font-semibold'
+                  : 'text-muted-foreground hover:bg-muted'
+              } disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <span className="mr-1">{number}.</span>
+              {label}
+            </button>
+          );
+        })}
       </nav>
 
       {bookingStep === 1 && (
         <>
-          <section className="mt-6 rounded-xl border p-5">
-            <h2 className="text-xl font-semibold">Adulto responsable</h2>
-            <div className="mt-2 space-y-1 text-sm text-muted-foreground">
-              <p>{account.name || 'Adulto responsable'}</p>
-              <p>{account.email}</p>
-              {savedPhone && !editingContact && <p>Teléfono: {savedPhone}</p>}
-            </div>
-            {editingContact ? (
-              <div className="mt-3 grid w-full gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                <input
-                  className="w-full min-w-0 rounded border p-2"
-                  type="tel"
-                  aria-label="Teléfono de contacto"
-                  placeholder="Teléfono de contacto"
-                  value={account.phone}
-                  onChange={(e) =>
-                    setAccount({ ...account, phone: e.target.value })
-                  }
-                />
-                <Button className="w-full sm:w-auto" onClick={savePhone}>
-                  Guardar teléfono
-                </Button>
-                {savedPhone && (
-                  <Button
-                    className="w-full sm:w-auto"
-                    variant="outline"
-                    onClick={() => {
-                      setAccount({ ...account, phone: savedPhone });
-                      setEditingContact(false);
-                    }}
-                  >
-                    Cancelar
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <Button
-                className="mt-3"
-                variant="outline"
-                onClick={() => setEditingContact(true)}
-              >
-                Editar info
-              </Button>
-            )}
-          </section>
-
           <section className="mt-5 rounded-xl border p-5">
             <h2 className="text-xl font-semibold">¿Quiénes viajan?</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -699,19 +658,8 @@ export default function TransportBooking() {
             )}
           </section>
           <div className="mt-5 flex justify-end">
-            {(account.phone.trim().length < 6 ||
-              savedPhone.trim() !== account.phone.trim()) && (
-              <p className="mr-3 self-center text-sm text-muted-foreground">
-                Guardá un teléfono de contacto válido para continuar.
-              </p>
-            )}
             <Button
-              disabled={
-                !participatingChildren.length ||
-                !days.length ||
-                account.phone.trim().length < 6 ||
-                savedPhone.trim() !== account.phone.trim()
-              }
+              disabled={!participatingChildren.length || !days.length}
               onClick={() => {
                 setMessage('');
                 setBookingStep(2);
@@ -889,8 +837,9 @@ export default function TransportBooking() {
                                 }
                                 className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${directions?.size ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
                               >
-                                {directions?.size ? '✓ ' : '□ '}
-                                {child.name}
+                                {directions?.size
+                                  ? `✓ Reservada · ${child.name} ${child.lastName ?? ''}`
+                                  : `Reservar · ${child.name} ${child.lastName ?? ''}`}
                               </button>
                             );
                           })}
@@ -1043,30 +992,62 @@ export default function TransportBooking() {
               cuestan $25.000 por hija/o, en un único pago. El pago se hace en
               el lugar.
             </p>
-            <p className="mt-2 text-sm">
-              Adulto responsable: {account.name || account.email} ·{' '}
-              {account.phone || 'Falta guardar teléfono'}
-            </p>
-            <Button
-              className="mt-2"
-              variant="outline"
-              onClick={() => {
-                setBookingStep(1);
-                setEditingContact(true);
-              }}
-            >
-              Editar contacto
-            </Button>
-            {!savedPhone && account.phone.trim().length >= 6 && (
-              <Button className="mt-2" variant="outline" onClick={savePhone}>
-                Guardar teléfono
-              </Button>
-            )}
+            <div className="mt-4 border-t pt-4">
+              <h3 className="font-semibold">Adulto responsable</h3>
+              {editingContact ? (
+                <div className="mt-2 grid gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                  <input
+                    className="w-full min-w-0 rounded border p-2"
+                    type="tel"
+                    aria-label="Teléfono de contacto"
+                    placeholder="Teléfono de contacto"
+                    value={account.phone}
+                    onChange={(event) =>
+                      setAccount({ ...account, phone: event.target.value })
+                    }
+                  />
+                  <Button className="w-full sm:w-auto" onClick={savePhone}>
+                    Guardar teléfono
+                  </Button>
+                  {savedPhone && (
+                    <Button
+                      className="w-full sm:w-auto"
+                      variant="outline"
+                      onClick={() => {
+                        setAccount({ ...account, phone: savedPhone });
+                        setEditingContact(false);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">
+                    {account.name || 'Adulto responsable'} · Teléfono:{' '}
+                    {savedPhone}
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => setEditingContact(true)}
+                  >
+                    Editar info
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
           <div className="mt-5 flex flex-wrap justify-between gap-2">
             <Button variant="outline" onClick={() => setBookingStep(2)}>
               Atrás · editar días
             </Button>
+            {(account.phone.trim().length < 6 ||
+              savedPhone.trim() !== account.phone.trim()) && (
+              <p className="self-center text-sm text-muted-foreground">
+                Guardá un teléfono válido para confirmar.
+              </p>
+            )}
             <Button
               disabled={
                 loading ||

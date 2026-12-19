@@ -39,18 +39,18 @@ route, update this file in the same change.
     Families enter each child's name, surname, and birth date once; the 2027
     group is suggested by date and changing it requires a confirmation dialog.
     Booking is a three-step flow: choose participating children, use per-day
-    cards with one child toggle per day (plus a whole-week shortcut), then
-    review and confirm. Each selected child's compact direction selector offers
+    cards with an explicit reserve/remove button per child/day (plus a whole-week shortcut), then
+    review and confirm. The three step indicators are buttons for navigating
+    between stages. Each selected child's compact direction selector offers
     ida y vuelta, solo ida, or solo vuelta. The booking screen shows only
     destinations for participating children's assigned groups and links the
     Plaza San Martín meeting point to the Eco Taxi map pin. The fixed fare is $8,000 per child
     per day for either direction or both; all four days cost $25,000 per child
     as one payment, with no daily installments of the weekly price.
-    The page introduction states the Monday–Thursday schedule, 9:00 departure,
-    13:45 return, and both prices. The adult contact and each child's
-    name/group appear as saved summaries with an “Editar info” action; the
-    service-day cards show the weekday and full date without repeating the
-    price.
+    The title omits the adult email and service schedule and shows the fare.
+    Adult contact details appear only in the final review step. Each service-day
+    card shows the weekday, full date, 9:00 departure, and 13:45 return without
+    repeating the price. Child name/group has an “Editar info” action.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
