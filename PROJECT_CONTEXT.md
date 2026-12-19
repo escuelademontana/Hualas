@@ -230,9 +230,11 @@ Database integrity notes:
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
   fares, and payment status, without guardian contact data. In
-  `/transporte/admin`, staff expand a service day to see all enrolled children
-  grouped by the adult account that booked them. Staff mark boarding per
-  direction and can record daily charges of $8,000 per child or one weekly
+  `/transporte/admin`, staff see the enrolled total in each service-day
+  heading, then expand it to find group cards with that group's destination
+  and enrolled count. Attendance stays per child and direction; payments stay
+  grouped by the adult account that booked them. Staff can record daily charges
+  of $8,000 per child or one weekly
   charge of $25,000 per full-week child under that family account, using
   Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or cash. Weekly bookings are excluded
   from daily payment actions, and partial-week bookings are excluded from the

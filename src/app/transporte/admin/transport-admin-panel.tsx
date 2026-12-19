@@ -32,6 +32,20 @@ function groupTripsByFamily(trips: any[]) {
   return Array.from(families.values());
 }
 
+function groupTripsByTransportGroup(trips: any[]) {
+  const groups = new Map<string, any>();
+  for (const trip of trips) {
+    const groupName = normalizeCycle2027GroupName(
+      trip.reservation.child.cycle2027Group ??
+        trip.reservation.child.transportGroup
+    );
+    const key = groupName ?? 'Sin grupo';
+    if (!groups.has(key)) groups.set(key, { groupName: key, trips: [] });
+    groups.get(key).trips.push(trip);
+  }
+  return Array.from(groups.values());
+}
+
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
   const [activeTab, setActiveTab] = useState<'gestion' | 'permisos'>('gestion');
@@ -351,6 +365,18 @@ export default function TransportAdminPanel() {
                 <div className="space-y-2">
                   {week.days.map((day: any, dayIndex: number) => {
                     const families = groupTripsByFamily(day.trips ?? []);
+                    const groups = groupTripsByTransportGroup(day.trips ?? []);
+                    const paymentGroupByFamily = new Map<string, string>();
+                    for (const trip of day.trips ?? []) {
+                      const groupName =
+                        normalizeCycle2027GroupName(
+                          trip.reservation.child.cycle2027Group ??
+                            trip.reservation.child.transportGroup
+                        ) ?? 'Sin grupo';
+                      const familyId = getFamilyId(trip);
+                      if (!paymentGroupByFamily.has(familyId))
+                        paymentGroupByFamily.set(familyId, groupName);
+                    }
                     const enrolledCount = new Set(
                       (day.trips ?? []).map(
                         (trip: any) => trip.reservation.child.id
@@ -373,371 +399,485 @@ export default function TransportAdminPanel() {
                     const closure = day.closedTrip;
                     return (
                       <details key={day.id} className="rounded-lg border p-3">
-                        <summary className="cursor-pointer font-semibold">
-                          {day.date.slice(0, 10)} · {enrolledCount} anotados
-                          {data.permissions?.manageAttendance
-                            ? ` · ${boardedCount} subieron`
-                            : ''}
-                          {' · '}
-                          {fleetLabel}
+                        <summary className="flex cursor-pointer flex-wrap items-center gap-2 font-semibold">
+                          <span>{day.date.slice(0, 10)}</span>
+                          <span className="rounded-full border px-2.5 py-1 text-sm">
+                            {enrolledCount} inscriptos
+                          </span>
+                          {data.permissions?.manageAttendance && (
+                            <span className="text-sm text-muted-foreground">
+                              {boardedCount} subieron
+                            </span>
+                          )}
+                          <span className="text-sm text-muted-foreground">
+                            {fleetLabel}
+                          </span>
                         </summary>
                         <div className="mt-3 space-y-3">
-                          {families.length ? (
-                            families.map((family: any) => {
-                              const familyWeekTrips = week.days.flatMap(
-                                (serviceDay: any) =>
-                                  (serviceDay.trips ?? []).filter(
-                                    (trip: any) =>
-                                      getFamilyId(trip) === family.id
-                                  )
+                          {groups.length ? (
+                            groups.map((group: any) => {
+                              const groupFamilies = groupTripsByFamily(
+                                group.trips
                               );
-                              const fullWeekChildIds = getFullWeekChildIds(
-                                week.days
-                                  .filter(
-                                    (serviceDay: any) => serviceDay.hasService
-                                  )
-                                  .map((serviceDay: any) => serviceDay.id),
-                                familyWeekTrips.map((trip: any) => ({
-                                  childId: trip.reservation.child.id,
-                                  serviceDayId: trip.serviceDayId,
-                                }))
-                              );
-                              const dailyFamilyTrips = family.trips.filter(
-                                (trip: any) =>
-                                  !fullWeekChildIds.has(
-                                    trip.reservation.child.id
-                                  )
-                              );
-                              const weeklyFamilyTrips = familyWeekTrips.filter(
-                                (trip: any) =>
-                                  fullWeekChildIds.has(
-                                    trip.reservation.child.id
-                                  )
-                              );
-                              const dailyDueChildCount = Array.from(
-                                new Set(
-                                  dailyFamilyTrips.map(
-                                    (trip: any) => trip.reservation.child.id
-                                  )
+                              const groupChildCount = new Set(
+                                group.trips.map(
+                                  (trip: any) => trip.reservation.child.id
                                 )
-                              ).filter((childId) => {
-                                const childTrips = dailyFamilyTrips.filter(
-                                  (trip: any) =>
-                                    trip.reservation.child.id === childId
-                                );
-                                return paidFor(childTrips) < 8000;
-                              }).length;
-                              const weeklyDueChildCount = Array.from(
-                                fullWeekChildIds
-                              ).filter((childId) => {
-                                const childTrips = weeklyFamilyTrips.filter(
-                                  (trip: any) =>
-                                    trip.reservation.child.id === childId
-                                );
-                                return paidFor(childTrips) < 25000;
-                              }).length;
-                              const dueToday = dailyDueChildCount * 8000;
-                              const dueWeek = weeklyDueChildCount * 25000;
-                              const paymentRecords = new Map<
-                                string,
-                                {
-                                  payment: any;
-                                  days: Set<string>;
-                                  familyIds: Set<string>;
-                                }
-                              >();
-                              for (const serviceDay of week.days) {
-                                for (const trip of serviceDay.trips ?? []) {
-                                  if (getFamilyId(trip) !== family.id) continue;
-                                  for (const part of trip.paymentParts ?? []) {
-                                    const payment = part.payment;
-                                    const record = paymentRecords.get(
-                                      payment.id
-                                    ) ?? {
-                                      payment,
-                                      days: new Set<string>(),
-                                      familyIds: new Set<string>(),
-                                    };
-                                    record.days.add(serviceDay.id);
-                                    record.familyIds.add(getFamilyId(trip));
-                                    paymentRecords.set(payment.id, record);
-                                  }
-                                }
-                              }
-                              const paidToday = Array.from(
-                                paymentRecords.values()
-                              )
-                                .filter(
-                                  (record: any) =>
-                                    record.days.size === 1 &&
-                                    record.days.has(day.id)
-                                )
-                                .reduce(
-                                  (sum, record: any) =>
-                                    sum + record.payment.amount,
-                                  0
-                                );
-                              const paymentsToUndo = Array.from(
-                                paymentRecords.values()
-                              ).filter((record: any) => {
-                                const firstDayIndex = Math.min(
-                                  ...Array.from(record.days as Set<string>).map(
-                                    (id) =>
-                                      week.days.findIndex(
-                                        (serviceDay: any) =>
-                                          serviceDay.id === id
-                                      )
-                                  )
-                                );
-                                return (
-                                  firstDayIndex === dayIndex &&
-                                  record.familyIds.size === 1
-                                );
-                              });
-                              const childrenById = new Map<string, any[]>();
-                              for (const trip of family.trips) {
-                                const child = trip.reservation.child;
-                                const childTrips =
-                                  childrenById.get(child.id) ?? [];
-                                childTrips.push(trip);
-                                childrenById.set(child.id, childTrips);
-                              }
-                              const familyChildren = Array.from(
-                                childrenById.entries()
-                              );
-                              const isFirstFamilyDay = !week.days
-                                .slice(0, dayIndex)
-                                .some((serviceDay: any) =>
-                                  (serviceDay.trips ?? []).some(
-                                    (trip: any) =>
-                                      getFamilyId(trip) === family.id
-                                  )
-                                );
-                              const familyLabel =
-                                family.name ||
-                                familyChildren
-                                  .map(([_, trips]) => {
-                                    const child = trips[0].reservation.child;
-                                    return `${child.name} ${child.lastName ?? ''}`.trim();
-                                  })
-                                  .join(', ');
+                              ).size;
+                              const destination =
+                                day.destinations?.find(
+                                  (item: any) =>
+                                    normalizeCycle2027GroupName(
+                                      item.groupName
+                                    ) === group.groupName
+                                )?.destination ??
+                                week.destinations?.find(
+                                  (item: any) =>
+                                    normalizeCycle2027GroupName(
+                                      item.groupName
+                                    ) === group.groupName
+                                )?.destination ??
+                                'Lugar a confirmar';
                               return (
-                                <article
-                                  key={family.id}
-                                  className="rounded-lg border p-3"
+                                <section
+                                  key={group.groupName}
+                                  className="overflow-hidden rounded-xl border"
                                 >
-                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <h4 className="font-semibold">
-                                      Familia · {familyLabel}
-                                    </h4>
-                                    {data.permissions?.managePayments && (
-                                      <p className="text-xs text-muted-foreground">
-                                        Hoy:{' '}
-                                        {paidToday
-                                          ? 'pago registrado'
-                                          : 'sin pagos'}
-                                        {dueToday
-                                          ? ` · debe $${dueToday.toLocaleString('es-AR')}`
-                                          : ''}
+                                  <header className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-4 py-3">
+                                    <div>
+                                      <h3 className="font-semibold">
+                                        {getCycle2027GroupLabel(
+                                          group.groupName
+                                        )}
+                                      </h3>
+                                      <p className="text-sm text-muted-foreground">
+                                        {destination}
                                       </p>
-                                    )}
-                                  </div>
-                                  <div className="mt-2 space-y-2">
-                                    {familyChildren.map(([childId, trips]) => {
-                                      const child = trips[0].reservation.child;
-                                      const groupName =
-                                        normalizeCycle2027GroupName(
-                                          child.cycle2027Group ??
-                                            child.transportGroup
+                                    </div>
+                                    <span className="rounded-full border bg-background px-2.5 py-1 text-sm font-medium">
+                                      {groupChildCount} inscriptos
+                                    </span>
+                                  </header>
+                                  <div className="space-y-3 p-3">
+                                    {groupFamilies.map((groupFamily: any) => {
+                                      const family =
+                                        families.find(
+                                          (item: any) =>
+                                            item.id === groupFamily.id
+                                        ) ?? groupFamily;
+                                      const familyPaymentGroup =
+                                        paymentGroupByFamily.get(family.id) ??
+                                        group.groupName;
+                                      const showFamilyPayments =
+                                        familyPaymentGroup === group.groupName;
+                                      const familyWeekTrips = week.days.flatMap(
+                                        (serviceDay: any) =>
+                                          (serviceDay.trips ?? []).filter(
+                                            (trip: any) =>
+                                              getFamilyId(trip) === family.id
+                                          )
+                                      );
+                                      const fullWeekChildIds =
+                                        getFullWeekChildIds(
+                                          week.days
+                                            .filter(
+                                              (serviceDay: any) =>
+                                                serviceDay.hasService
+                                            )
+                                            .map(
+                                              (serviceDay: any) => serviceDay.id
+                                            ),
+                                          familyWeekTrips.map((trip: any) => ({
+                                            childId: trip.reservation.child.id,
+                                            serviceDayId: trip.serviceDayId,
+                                          }))
                                         );
-                                      const destination =
-                                        day.destinations?.find(
-                                          (item: any) =>
-                                            normalizeCycle2027GroupName(
-                                              item.groupName
-                                            ) === groupName
-                                        )?.destination ??
-                                        week.destinations?.find(
-                                          (item: any) =>
-                                            normalizeCycle2027GroupName(
-                                              item.groupName
-                                            ) === groupName
-                                        )?.destination;
+                                      const dailyFamilyTrips =
+                                        family.trips.filter(
+                                          (trip: any) =>
+                                            !fullWeekChildIds.has(
+                                              trip.reservation.child.id
+                                            )
+                                        );
+                                      const weeklyFamilyTrips =
+                                        familyWeekTrips.filter((trip: any) =>
+                                          fullWeekChildIds.has(
+                                            trip.reservation.child.id
+                                          )
+                                        );
+                                      const dailyDueChildCount = Array.from(
+                                        new Set(
+                                          dailyFamilyTrips.map(
+                                            (trip: any) =>
+                                              trip.reservation.child.id
+                                          )
+                                        )
+                                      ).filter((childId) => {
+                                        const childTrips =
+                                          dailyFamilyTrips.filter(
+                                            (trip: any) =>
+                                              trip.reservation.child.id ===
+                                              childId
+                                          );
+                                        return paidFor(childTrips) < 8000;
+                                      }).length;
+                                      const weeklyDueChildCount = Array.from(
+                                        fullWeekChildIds
+                                      ).filter((childId) => {
+                                        const childTrips =
+                                          weeklyFamilyTrips.filter(
+                                            (trip: any) =>
+                                              trip.reservation.child.id ===
+                                              childId
+                                          );
+                                        return paidFor(childTrips) < 25000;
+                                      }).length;
+                                      const dueToday =
+                                        dailyDueChildCount * 8000;
+                                      const dueWeek =
+                                        weeklyDueChildCount * 25000;
+                                      const paymentRecords = new Map<
+                                        string,
+                                        {
+                                          payment: any;
+                                          days: Set<string>;
+                                          familyIds: Set<string>;
+                                        }
+                                      >();
+                                      for (const serviceDay of week.days) {
+                                        for (const trip of serviceDay.trips ??
+                                          []) {
+                                          if (getFamilyId(trip) !== family.id)
+                                            continue;
+                                          for (const part of trip.paymentParts ??
+                                            []) {
+                                            const payment = part.payment;
+                                            const record = paymentRecords.get(
+                                              payment.id
+                                            ) ?? {
+                                              payment,
+                                              days: new Set<string>(),
+                                              familyIds: new Set<string>(),
+                                            };
+                                            record.days.add(serviceDay.id);
+                                            record.familyIds.add(
+                                              getFamilyId(trip)
+                                            );
+                                            paymentRecords.set(
+                                              payment.id,
+                                              record
+                                            );
+                                          }
+                                        }
+                                      }
+                                      const paidToday = Array.from(
+                                        paymentRecords.values()
+                                      )
+                                        .filter(
+                                          (record: any) =>
+                                            record.days.size === 1 &&
+                                            record.days.has(day.id)
+                                        )
+                                        .reduce(
+                                          (sum, record: any) =>
+                                            sum + record.payment.amount,
+                                          0
+                                        );
+                                      const paymentsToUndo = Array.from(
+                                        paymentRecords.values()
+                                      ).filter((record: any) => {
+                                        const firstDayIndex = Math.min(
+                                          ...Array.from(
+                                            record.days as Set<string>
+                                          ).map((id) =>
+                                            week.days.findIndex(
+                                              (serviceDay: any) =>
+                                                serviceDay.id === id
+                                            )
+                                          )
+                                        );
+                                        return (
+                                          firstDayIndex === dayIndex &&
+                                          record.familyIds.size === 1
+                                        );
+                                      });
+                                      const childrenById = new Map<
+                                        string,
+                                        any[]
+                                      >();
+                                      for (const trip of groupFamily.trips) {
+                                        const child = trip.reservation.child;
+                                        const childTrips =
+                                          childrenById.get(child.id) ?? [];
+                                        childTrips.push(trip);
+                                        childrenById.set(child.id, childTrips);
+                                      }
+                                      const familyChildren = Array.from(
+                                        childrenById.entries()
+                                      );
+                                      const isFirstFamilyDay = !week.days
+                                        .slice(0, dayIndex)
+                                        .some((serviceDay: any) =>
+                                          (serviceDay.trips ?? []).some(
+                                            (trip: any) =>
+                                              getFamilyId(trip) === family.id
+                                          )
+                                        );
+                                      const familyLabel =
+                                        family.name ||
+                                        familyChildren
+                                          .map(([_, trips]) => {
+                                            const child =
+                                              trips[0].reservation.child;
+                                            return `${child.name} ${child.lastName ?? ''}`.trim();
+                                          })
+                                          .join(', ');
                                       return (
-                                        <div
-                                          key={childId}
-                                          className="rounded-md bg-muted/40 p-3"
+                                        <article
+                                          key={family.id}
+                                          className="rounded-lg border p-3"
                                         >
-                                          <p className="font-medium">
-                                            {child.name} {child.lastName}
-                                            {groupName
-                                              ? ` · ${getCycle2027GroupLabel(groupName)}`
-                                              : ''}
-                                            {destination
-                                              ? ` · ${destination}`
-                                              : ''}
-                                          </p>
-                                          <div className="mt-2 flex flex-wrap gap-3">
-                                            {data.permissions
-                                              ?.manageAttendance &&
-                                              trips.map((trip: any) => (
-                                                <label
-                                                  key={trip.id}
-                                                  className="flex items-center gap-2 text-sm"
-                                                >
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={Boolean(
-                                                      trip.boardedAt
-                                                    )}
+                                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                            <h4 className="font-semibold">
+                                              Familia · {familyLabel}
+                                            </h4>
+                                            {data.permissions?.managePayments &&
+                                              showFamilyPayments && (
+                                                <p className="text-xs text-muted-foreground">
+                                                  Hoy:{' '}
+                                                  {paidToday
+                                                    ? 'pago registrado'
+                                                    : 'sin pagos'}
+                                                  {dueToday
+                                                    ? ` · debe $${dueToday.toLocaleString('es-AR')}`
+                                                    : ''}
+                                                </p>
+                                              )}
+                                            {data.permissions?.managePayments &&
+                                              !showFamilyPayments && (
+                                                <p className="text-xs text-muted-foreground">
+                                                  Pago familiar en{' '}
+                                                  {getCycle2027GroupLabel(
+                                                    familyPaymentGroup
+                                                  )}
+                                                </p>
+                                              )}
+                                          </div>
+                                          <div className="mt-2 space-y-2">
+                                            {familyChildren.map(
+                                              ([childId, trips]) => {
+                                                const child =
+                                                  trips[0].reservation.child;
+                                                return (
+                                                  <div
+                                                    key={childId}
+                                                    className="rounded-md bg-muted/40 p-3"
+                                                  >
+                                                    <p className="font-medium">
+                                                      {child.name}{' '}
+                                                      {child.lastName}
+                                                    </p>
+                                                    <div className="mt-2 flex flex-wrap gap-3">
+                                                      {data.permissions
+                                                        ?.manageAttendance &&
+                                                        trips.map(
+                                                          (trip: any) => (
+                                                            <label
+                                                              key={trip.id}
+                                                              className="flex items-center gap-2 text-sm"
+                                                            >
+                                                              <input
+                                                                type="checkbox"
+                                                                checked={Boolean(
+                                                                  trip.boardedAt
+                                                                )}
+                                                                disabled={
+                                                                  !data
+                                                                    .permissions
+                                                                    ?.manageAttendance ||
+                                                                  Boolean(
+                                                                    savingAction
+                                                                  )
+                                                                }
+                                                                onChange={(
+                                                                  event
+                                                                ) =>
+                                                                  post({
+                                                                    action:
+                                                                      'attendance',
+                                                                    legId:
+                                                                      trip.id,
+                                                                    boarded:
+                                                                      event
+                                                                        .target
+                                                                        .checked,
+                                                                  })
+                                                                }
+                                                              />
+                                                              Subió{' '}
+                                                              {trip.direction ===
+                                                              'OUTBOUND'
+                                                                ? 'ida'
+                                                                : 'vuelta'}
+                                                            </label>
+                                                          )
+                                                        )}
+                                                    </div>
+                                                  </div>
+                                                );
+                                              }
+                                            )}
+                                          </div>
+                                          {data.permissions?.managePayments &&
+                                            showFamilyPayments && (
+                                              <div className="mt-3 space-y-2">
+                                                <p className="text-sm">
+                                                  Semana · pago único:{' '}
+                                                  {dueWeek
+                                                    ? `debe $${dueWeek.toLocaleString('es-AR')}`
+                                                    : 'al día'}
+                                                </p>
+                                                <div className="flex flex-wrap gap-2">
+                                                  <Button
+                                                    className="px-3 py-1.5"
                                                     disabled={
-                                                      !data.permissions
-                                                        ?.manageAttendance ||
+                                                      !dueToday ||
                                                       Boolean(savingAction)
                                                     }
-                                                    onChange={(event) =>
-                                                      post({
-                                                        action: 'attendance',
-                                                        legId: trip.id,
-                                                        boarded:
-                                                          event.target.checked,
-                                                      })
+                                                    onClick={() =>
+                                                      payForFamily(
+                                                        family.id,
+                                                        week.id,
+                                                        'MERCADO_PAGO_IN_PERSON',
+                                                        day.id
+                                                      )
                                                     }
-                                                  />
-                                                  Subió{' '}
-                                                  {trip.direction === 'OUTBOUND'
-                                                    ? 'ida'
-                                                    : 'vuelta'}
-                                                </label>
-                                              ))}
-                                          </div>
-                                        </div>
+                                                  >
+                                                    Pago del día MP · $
+                                                    {dueToday.toLocaleString(
+                                                      'es-AR'
+                                                    )}
+                                                  </Button>
+                                                  <Button
+                                                    className="px-3 py-1.5"
+                                                    variant="outline"
+                                                    disabled={
+                                                      !dueToday ||
+                                                      Boolean(savingAction)
+                                                    }
+                                                    onClick={() =>
+                                                      payForFamily(
+                                                        family.id,
+                                                        week.id,
+                                                        'CASH',
+                                                        day.id
+                                                      )
+                                                    }
+                                                  >
+                                                    Pago del día efectivo · $
+                                                    {dueToday.toLocaleString(
+                                                      'es-AR'
+                                                    )}
+                                                  </Button>
+                                                  {isFirstFamilyDay && (
+                                                    <>
+                                                      <Button
+                                                        className="px-3 py-1.5"
+                                                        disabled={
+                                                          !dueWeek ||
+                                                          Boolean(savingAction)
+                                                        }
+                                                        onClick={() =>
+                                                          payForFamily(
+                                                            family.id,
+                                                            week.id,
+                                                            'MERCADO_PAGO_IN_PERSON'
+                                                          )
+                                                        }
+                                                      >
+                                                        Pago semanal MP · $
+                                                        {dueWeek.toLocaleString(
+                                                          'es-AR'
+                                                        )}
+                                                      </Button>
+                                                      <Button
+                                                        className="px-3 py-1.5"
+                                                        variant="outline"
+                                                        disabled={
+                                                          !dueWeek ||
+                                                          Boolean(savingAction)
+                                                        }
+                                                        onClick={() =>
+                                                          payForFamily(
+                                                            family.id,
+                                                            week.id,
+                                                            'CASH'
+                                                          )
+                                                        }
+                                                      >
+                                                        Pago semanal efectivo ·
+                                                        $
+                                                        {dueWeek.toLocaleString(
+                                                          'es-AR'
+                                                        )}
+                                                      </Button>
+                                                    </>
+                                                  )}
+                                                </div>
+                                                {paymentsToUndo.length > 0 && (
+                                                  <div className="flex flex-wrap gap-2">
+                                                    {paymentsToUndo.map(
+                                                      (record: any) => {
+                                                        const isWeekly =
+                                                          record.days.size > 1;
+                                                        const method =
+                                                          record.payment
+                                                            .method ===
+                                                          'MERCADO_PAGO_IN_PERSON'
+                                                            ? 'MP'
+                                                            : record.payment
+                                                                  .method ===
+                                                                'CASH'
+                                                              ? 'efectivo'
+                                                              : 'EFT';
+                                                        return (
+                                                          <Button
+                                                            key={
+                                                              record.payment.id
+                                                            }
+                                                            variant="ghost"
+                                                            className="px-3 py-1.5"
+                                                            disabled={Boolean(
+                                                              savingAction
+                                                            )}
+                                                            onClick={() =>
+                                                              undoPayment(
+                                                                record.payment
+                                                                  .id
+                                                              )
+                                                            }
+                                                          >
+                                                            Deshacer pago{' '}
+                                                            {isWeekly
+                                                              ? 'semanal'
+                                                              : 'del día'}{' '}
+                                                            {method} · $
+                                                            {record.payment.amount.toLocaleString(
+                                                              'es-AR'
+                                                            )}
+                                                          </Button>
+                                                        );
+                                                      }
+                                                    )}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            )}
+                                        </article>
                                       );
                                     })}
                                   </div>
-                                  {data.permissions?.managePayments && (
-                                    <div className="mt-3 space-y-2">
-                                      <p className="text-sm">
-                                        Semana · pago único:{' '}
-                                        {dueWeek
-                                          ? `debe $${dueWeek.toLocaleString('es-AR')}`
-                                          : 'al día'}
-                                      </p>
-                                      <div className="flex flex-wrap gap-2">
-                                        <Button
-                                          className="px-3 py-1.5"
-                                          disabled={
-                                            !dueToday || Boolean(savingAction)
-                                          }
-                                          onClick={() =>
-                                            payForFamily(
-                                              family.id,
-                                              week.id,
-                                              'MERCADO_PAGO_IN_PERSON',
-                                              day.id
-                                            )
-                                          }
-                                        >
-                                          Pago del día MP · $
-                                          {dueToday.toLocaleString('es-AR')}
-                                        </Button>
-                                        <Button
-                                          className="px-3 py-1.5"
-                                          variant="outline"
-                                          disabled={
-                                            !dueToday || Boolean(savingAction)
-                                          }
-                                          onClick={() =>
-                                            payForFamily(
-                                              family.id,
-                                              week.id,
-                                              'CASH',
-                                              day.id
-                                            )
-                                          }
-                                        >
-                                          Pago del día efectivo · $
-                                          {dueToday.toLocaleString('es-AR')}
-                                        </Button>
-                                        {isFirstFamilyDay && (
-                                          <>
-                                            <Button
-                                              className="px-3 py-1.5"
-                                              disabled={
-                                                !dueWeek ||
-                                                Boolean(savingAction)
-                                              }
-                                              onClick={() =>
-                                                payForFamily(
-                                                  family.id,
-                                                  week.id,
-                                                  'MERCADO_PAGO_IN_PERSON'
-                                                )
-                                              }
-                                            >
-                                              Pago semanal MP · $
-                                              {dueWeek.toLocaleString('es-AR')}
-                                            </Button>
-                                            <Button
-                                              className="px-3 py-1.5"
-                                              variant="outline"
-                                              disabled={
-                                                !dueWeek ||
-                                                Boolean(savingAction)
-                                              }
-                                              onClick={() =>
-                                                payForFamily(
-                                                  family.id,
-                                                  week.id,
-                                                  'CASH'
-                                                )
-                                              }
-                                            >
-                                              Pago semanal efectivo · $
-                                              {dueWeek.toLocaleString('es-AR')}
-                                            </Button>
-                                          </>
-                                        )}
-                                      </div>
-                                      {paymentsToUndo.length > 0 && (
-                                        <div className="flex flex-wrap gap-2">
-                                          {paymentsToUndo.map((record: any) => {
-                                            const isWeekly =
-                                              record.days.size > 1;
-                                            const method =
-                                              record.payment.method ===
-                                              'MERCADO_PAGO_IN_PERSON'
-                                                ? 'MP'
-                                                : record.payment.method ===
-                                                    'CASH'
-                                                  ? 'efectivo'
-                                                  : 'EFT';
-                                            return (
-                                              <Button
-                                                key={record.payment.id}
-                                                variant="ghost"
-                                                className="px-3 py-1.5"
-                                                disabled={Boolean(savingAction)}
-                                                onClick={() =>
-                                                  undoPayment(record.payment.id)
-                                                }
-                                              >
-                                                Deshacer pago{' '}
-                                                {isWeekly
-                                                  ? 'semanal'
-                                                  : 'del día'}{' '}
-                                                {method} · $
-                                                {record.payment.amount.toLocaleString(
-                                                  'es-AR'
-                                                )}
-                                              </Button>
-                                            );
-                                          })}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </article>
+                                </section>
                               );
                             })
                           ) : (
