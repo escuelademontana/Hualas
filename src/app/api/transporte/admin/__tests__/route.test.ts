@@ -15,6 +15,7 @@ jest.mock('@/lib/prisma', () => ({
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     transportPayment: { create: jest.fn(), findMany: jest.fn() },
     dbAuditLog: {
@@ -201,6 +202,35 @@ describe('/api/transporte/admin scoped access', () => {
     expect(response.status).toBe(200);
     expect(prisma.transportReservationLeg.update).toHaveBeenCalledWith({
       where: { id: 'leg-1' },
+      data: { boardedAt: expect.any(Date) },
+    });
+  });
+
+  it('marks both travel directions with one attendance action', async () => {
+    (prisma.transportReservationLeg.findMany as jest.Mock).mockResolvedValue([
+      { id: 'outbound-1' },
+      { id: 'return-1' },
+    ]);
+    (prisma.transportReservationLeg.updateMany as jest.Mock).mockResolvedValue({
+      count: 2,
+    });
+
+    const response = await POST(
+      new Request('http://localhost/api/transporte/admin', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'attendanceMany',
+          legIds: ['outbound-1', 'return-1'],
+          boarded: true,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(prisma.transportReservationLeg.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['outbound-1', 'return-1'] } },
       data: { boardedAt: expect.any(Date) },
     });
   });

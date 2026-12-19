@@ -40,6 +40,11 @@ const attendanceSchema = z.object({
   legId: z.string().min(1),
   boarded: z.boolean(),
 });
+const attendanceManySchema = z.object({
+  action: z.literal('attendanceMany'),
+  legIds: z.array(z.string().min(1)).min(1).max(2),
+  boarded: z.boolean(),
+});
 const paymentSchema = z.object({
   action: z.literal('payment'),
   legIds: z.array(z.string().min(1)).min(1).max(80),
@@ -302,6 +307,7 @@ export async function POST(request: Request) {
     saveWeek: permissions.manageSchedule,
     destination: permissions.manageDestinations,
     attendance: permissions.manageAttendance,
+    attendanceMany: permissions.manageAttendance,
     payment: permissions.managePayments,
     paymentForChild: permissions.managePayments,
     paymentForFamily: permissions.managePayments,
@@ -312,6 +318,7 @@ export async function POST(request: Request) {
       | 'saveWeek'
       | 'destination'
       | 'attendance'
+      | 'attendanceMany'
       | 'payment'
       | 'paymentForChild'
       | 'paymentForFamily'
@@ -327,17 +334,19 @@ export async function POST(request: Request) {
         ? destinationSchema.safeParse(body)
         : action === 'attendance'
           ? attendanceSchema.safeParse(body)
-          : action === 'payment'
-            ? paymentSchema.safeParse(body)
-            : action === 'paymentForChild'
-              ? childPaymentSchema.safeParse(body)
-              : action === 'paymentForFamily'
-                ? familyPaymentSchema.safeParse(body)
-                : action === 'undoPayment'
-                  ? undoPaymentSchema.safeParse(body)
-                  : action === 'closeTrip'
-                    ? closeTripSchema.safeParse(body)
-                    : { success: false as const, error: null };
+          : action === 'attendanceMany'
+            ? attendanceManySchema.safeParse(body)
+            : action === 'payment'
+              ? paymentSchema.safeParse(body)
+              : action === 'paymentForChild'
+                ? childPaymentSchema.safeParse(body)
+                : action === 'paymentForFamily'
+                  ? familyPaymentSchema.safeParse(body)
+                  : action === 'undoPayment'
+                    ? undoPaymentSchema.safeParse(body)
+                    : action === 'closeTrip'
+                      ? closeTripSchema.safeParse(body)
+                      : { success: false as const, error: null };
   if (!parsed.success)
     return NextResponse.json({ error: 'invalid_data' }, { status: 400 });
   const data = parsed.data as any;
@@ -497,6 +506,25 @@ export async function POST(request: Request) {
     if (!leg) return NextResponse.json({ error: 'not_found' }, { status: 404 });
     await prisma.transportReservationLeg.update({
       where: { id: leg.id },
+      data: { boardedAt: data.boarded ? new Date() : null },
+    });
+    return NextResponse.json({ ok: true });
+  }
+  if (data.action === 'attendanceMany') {
+    const legIds = Array.from(new Set<string>(data.legIds));
+    if (legIds.length !== data.legIds.length)
+      return NextResponse.json({ error: 'duplicate_leg' }, { status: 400 });
+    const activeLegs = await prisma.transportReservationLeg.findMany({
+      where: {
+        id: { in: legIds },
+        reservation: { status: 'ACTIVE' },
+      },
+      select: { id: true },
+    });
+    if (activeLegs.length !== legIds.length)
+      return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    await prisma.transportReservationLeg.updateMany({
+      where: { id: { in: legIds } },
       data: { boardedAt: data.boarded ? new Date() : null },
     });
     return NextResponse.json({ ok: true });

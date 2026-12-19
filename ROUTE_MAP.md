@@ -69,10 +69,13 @@ route, update this file in the same change.
     Group labels show only the animal name. The panel calculates 15/19-seat
     van requirements from each day's bookings. Service-day headings show the
     enrolled total. A weekday/date selector opens its roster immediately, with
-    group cards showing each group's destination and count; attendance is per
-    child and direction, while payments stay grouped by booking family. Daily
-    and weekly payment buttons cycle through DEBE, MP, and EFT; returning to
-    DEBE reverses the payment. Staff record daily charges of $8,000 per
+    group cards showing each group's destination and count. Passengers appear
+    by child name without a responsible-adult heading. One attendance button
+    cycles unmarked → ida → ida y vuelta → unmarked and updates per-leg boarding.
+    Payments stay grouped by booking family. A compact daily payment button
+    cycles DEBE → MP → EFT → DEBE; full-week bookings use a separate
+    “Paga semana completa” action with MP/EFT selection and a reversible paid
+    state. Staff record daily charges of $8,000 per
     child or one $25,000 payment per child's full four-day week by Mercado Pago
     or EFT, and reverse a mistaken payment. Weekly bookings are excluded from
     daily payment actions. Reversals

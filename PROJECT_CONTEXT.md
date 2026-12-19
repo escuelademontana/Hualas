@@ -232,13 +232,15 @@ Database integrity notes:
   fares, and payment status, without guardian contact data. In
   `/transporte/admin`, staff choose the service day by weekday and date and see
   its enrolled total and group cards immediately; each card shows that group's
-  destination and enrolled count. Attendance stays per child and direction;
-  payments stay grouped by the adult account that booked them. A compact daily
-  status button cycles through DEBE, MP, and EFT; a separate full-week button
-  cycles through unpaid, MP, and EFT. Returning either status to DEBE reverses
-  the payment through `DbAuditLog`. Staff can record daily charges
-  of $8,000 per child or one weekly
-  charge of $25,000 per full-week child under that family account, using
+  destination and enrolled count. Each child is shown by name without an adult
+  family heading. One attendance button cycles through unmarked, ida, ida y
+  vuelta, and unmarked, updating the existing boarding state for each leg.
+  Payments stay grouped by the adult account that booked them. A compact daily
+  payment button cycles DEBE, MP, EFT, and DEBE. Full-week bookings use a
+  separate “Paga semana completa” action; staff choose MP or EFT when recording
+  it, and can reverse the whole weekly payment by toggling it off. Staff can
+  record daily charges of $8,000 per child or one weekly charge of $25,000 per
+  full-week child under that family account, using
   Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. Weekly bookings are excluded
   from daily payment actions, and partial-week bookings are excluded from the
   weekly action. Undoing a mistaken payment keeps the original payment and writes a

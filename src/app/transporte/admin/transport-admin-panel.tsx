@@ -78,6 +78,8 @@ export default function TransportAdminPanel() {
   const [operationDayId, setOperationDayId] = useState('');
   const [savingAction, setSavingAction] = useState('');
   const [paymentCycleBusy, setPaymentCycleBusy] = useState(false);
+  const [weeklyPaymentPickerFamilyId, setWeeklyPaymentPickerFamilyId] =
+    useState('');
 
   const refresh = () =>
     fetch('/api/transporte/admin')
@@ -237,9 +239,9 @@ export default function TransportAdminPanel() {
         const undone = await undoPayment(
           activePaymentRecords.map((record) => record.payment.id)
         );
-        if (!undone.ok) return;
+        if (!undone.ok) return undone;
       }
-      if (nextState === 'DEBE') return;
+      if (nextState === 'DEBE') return { ok: true };
       const result = await payForFamily(
         familyUserId,
         weekId,
@@ -264,11 +266,13 @@ export default function TransportAdminPanel() {
             );
         }
       }
+      return result;
     } catch {
       setMessage(
         'No pudimos confirmar el cambio de pago. Revisá el estado antes de volver a tocar.'
       );
       await refresh();
+      return { ok: false };
     } finally {
       setPaymentCycleBusy(false);
     }
@@ -751,40 +755,58 @@ export default function TransportAdminPanel() {
                                         const familyChildren = Array.from(
                                           childrenById.entries()
                                         );
-                                        const familyLabel =
-                                          family.name ||
-                                          familyChildren
-                                            .map(([_, trips]) => {
-                                              const child =
-                                                trips[0].reservation.child;
-                                              return `${child.name} ${child.lastName ?? ''}`.trim();
-                                            })
-                                            .join(', ');
                                         return (
                                           <article
                                             key={family.id}
                                             className="py-2"
                                           >
-                                            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                              <h4 className="font-semibold">
-                                                Familia · {familyLabel}
-                                              </h4>
-                                              {data.permissions
-                                                ?.managePayments &&
-                                                !showFamilyPayments && (
-                                                  <p className="text-xs text-muted-foreground">
-                                                    Pago en{' '}
-                                                    {getCycle2027GroupLabel(
-                                                      familyPaymentGroup
-                                                    )}
-                                                  </p>
-                                                )}
-                                            </div>
-                                            <div className="mt-2 space-y-2">
+                                            <div className="space-y-2">
                                               {familyChildren.map(
                                                 ([childId, trips]) => {
                                                   const child =
                                                     trips[0].reservation.child;
+                                                  const outboundTrip =
+                                                    trips.find(
+                                                      (trip: any) =>
+                                                        trip.direction ===
+                                                        'OUTBOUND'
+                                                    );
+                                                  const returnTrip = trips.find(
+                                                    (trip: any) =>
+                                                      trip.direction ===
+                                                      'RETURN'
+                                                  );
+                                                  const outboundBoarded =
+                                                    Boolean(
+                                                      outboundTrip?.boardedAt
+                                                    );
+                                                  const returnBoarded = Boolean(
+                                                    returnTrip?.boardedAt
+                                                  );
+                                                  const hasBoarded =
+                                                    outboundBoarded ||
+                                                    returnBoarded;
+                                                  const isFullyBoarded =
+                                                    (!outboundTrip ||
+                                                      outboundBoarded) &&
+                                                    (!returnTrip ||
+                                                      returnBoarded);
+                                                  const attendanceLabel =
+                                                    outboundTrip && returnTrip
+                                                      ? isFullyBoarded
+                                                        ? 'Ida y vuelta'
+                                                        : outboundBoarded
+                                                          ? 'Ida ✓ · falta vuelta'
+                                                          : returnBoarded
+                                                            ? 'Vuelta ✓ · falta ida'
+                                                            : 'Marcar ida'
+                                                      : outboundTrip
+                                                        ? outboundBoarded
+                                                          ? 'Ida ✓'
+                                                          : 'Marcar ida'
+                                                        : returnBoarded
+                                                          ? 'Vuelta ✓'
+                                                          : 'Marcar vuelta';
                                                   return (
                                                     <div
                                                       key={childId}
@@ -796,45 +818,70 @@ export default function TransportAdminPanel() {
                                                       </p>
                                                       <div className="mt-2 flex flex-wrap gap-2">
                                                         {data.permissions
-                                                          ?.manageAttendance &&
-                                                          trips.map(
-                                                            (trip: any) => (
-                                                              <Button
-                                                                key={trip.id}
-                                                                type="button"
-                                                                variant={
-                                                                  trip.boardedAt
-                                                                    ? 'primary'
-                                                                    : 'outline'
-                                                                }
-                                                                className="min-h-11 px-3 text-sm"
-                                                                aria-pressed={Boolean(
-                                                                  trip.boardedAt
-                                                                )}
-                                                                disabled={Boolean(
-                                                                  savingAction
-                                                                )}
-                                                                onClick={() =>
-                                                                  post({
-                                                                    action:
-                                                                      'attendance',
-                                                                    legId:
-                                                                      trip.id,
-                                                                    boarded:
-                                                                      !trip.boardedAt,
-                                                                  })
-                                                                }
-                                                              >
-                                                                {trip.boardedAt
-                                                                  ? 'Subió'
-                                                                  : 'Marcar subió'}{' '}
-                                                                {trip.direction ===
-                                                                'OUTBOUND'
-                                                                  ? 'ida'
-                                                                  : 'vuelta'}
-                                                              </Button>
-                                                            )
-                                                          )}
+                                                          ?.manageAttendance && (
+                                                          <Button
+                                                            type="button"
+                                                            variant={
+                                                              hasBoarded
+                                                                ? 'primary'
+                                                                : 'outline'
+                                                            }
+                                                            className="min-h-9 px-2.5 text-xs"
+                                                            aria-label={
+                                                              isFullyBoarded
+                                                                ? `Desmarcar asistencia de ${child.name} ${child.lastName}`
+                                                                : `Marcar ${attendanceLabel.toLowerCase()} para ${child.name} ${child.lastName}`
+                                                            }
+                                                            aria-pressed={
+                                                              hasBoarded
+                                                            }
+                                                            disabled={Boolean(
+                                                              savingAction
+                                                            )}
+                                                            onClick={() => {
+                                                              const legsToUpdate =
+                                                                !hasBoarded
+                                                                  ? outboundTrip
+                                                                    ? [
+                                                                        outboundTrip,
+                                                                      ]
+                                                                    : returnTrip
+                                                                      ? [
+                                                                          returnTrip,
+                                                                        ]
+                                                                      : []
+                                                                  : isFullyBoarded
+                                                                    ? trips.filter(
+                                                                        (
+                                                                          trip: any
+                                                                        ) =>
+                                                                          Boolean(
+                                                                            trip.boardedAt
+                                                                          )
+                                                                      )
+                                                                    : trips.filter(
+                                                                        (
+                                                                          trip: any
+                                                                        ) =>
+                                                                          !trip.boardedAt
+                                                                      );
+                                                              post({
+                                                                action:
+                                                                  'attendanceMany',
+                                                                legIds:
+                                                                  legsToUpdate.map(
+                                                                    (
+                                                                      trip: any
+                                                                    ) => trip.id
+                                                                  ),
+                                                                boarded:
+                                                                  !isFullyBoarded,
+                                                              });
+                                                            }}
+                                                          >
+                                                            {attendanceLabel}
+                                                          </Button>
+                                                        )}
                                                       </div>
                                                     </div>
                                                   );
@@ -843,14 +890,14 @@ export default function TransportAdminPanel() {
                                             </div>
                                             {data.permissions?.managePayments &&
                                               showFamilyPayments && (
-                                                <div className="mt-2 flex flex-wrap gap-2 border-t py-2">
+                                                <div className="mt-2 flex flex-wrap gap-1.5 border-t py-2">
                                                   {dailyFamilyTrips.length >
                                                     0 &&
                                                     dailyPaymentStatus !==
                                                       'NONE' && (
                                                       <Button
                                                         type="button"
-                                                        className="min-h-10 px-3 text-sm"
+                                                        className="min-h-8 px-2.5 text-xs"
                                                         variant={
                                                           dailyPaymentStatus ===
                                                           'DEBE'
@@ -885,11 +932,8 @@ export default function TransportAdminPanel() {
                                                       >
                                                         {dailyPaymentStatus ===
                                                         'DEBE'
-                                                          ? `Día · DEBE $${dueToday.toLocaleString('es-AR')}`
-                                                          : dailyPaymentStatus ===
-                                                              'EFECTIVO'
-                                                            ? 'Día · efectivo'
-                                                            : `Día · ${dailyPaymentStatus}`}
+                                                          ? 'DEBE'
+                                                          : dailyPaymentStatus}
                                                       </Button>
                                                     )}
                                                   {weeklyFamilyTrips.length >
@@ -898,7 +942,7 @@ export default function TransportAdminPanel() {
                                                       'NONE' && (
                                                       <Button
                                                         type="button"
-                                                        className="min-h-10 px-3 text-sm"
+                                                        className="min-h-8 px-2.5 text-xs"
                                                         variant={
                                                           weeklyPaymentStatus ===
                                                           'DEBE'
@@ -914,31 +958,85 @@ export default function TransportAdminPanel() {
                                                           paymentCycleBusy
                                                         )}
                                                         onClick={() => {
-                                                          const nextState =
+                                                          if (
                                                             weeklyPaymentStatus ===
                                                             'DEBE'
-                                                              ? 'MP'
-                                                              : weeklyPaymentStatus ===
-                                                                  'MP'
-                                                                ? 'EFT'
-                                                                : 'DEBE';
+                                                          ) {
+                                                            setWeeklyPaymentPickerFamilyId(
+                                                              family.id
+                                                            );
+                                                            return;
+                                                          }
                                                           void setFamilyPaymentState(
                                                             family.id,
                                                             week.id,
-                                                            nextState,
+                                                            'DEBE',
                                                             weeklyPaymentRecords
                                                           );
                                                         }}
                                                       >
                                                         {weeklyPaymentStatus ===
                                                         'DEBE'
-                                                          ? `Semana · DEBE $${dueWeek.toLocaleString('es-AR')}`
+                                                          ? 'Paga semana completa'
                                                           : weeklyPaymentStatus ===
                                                               'EFECTIVO'
-                                                            ? 'Semana · efectivo'
-                                                            : `Semana · ${weeklyPaymentStatus}`}
+                                                            ? '✓ Semana completa · efectivo'
+                                                            : `✓ Semana completa · ${weeklyPaymentStatus}`}
                                                       </Button>
                                                     )}
+                                                  {weeklyPaymentPickerFamilyId ===
+                                                    family.id && (
+                                                    <>
+                                                      <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className="min-h-8 px-2 text-xs"
+                                                        disabled={Boolean(
+                                                          savingAction ||
+                                                          paymentCycleBusy
+                                                        )}
+                                                        onClick={async () => {
+                                                          const result =
+                                                            await setFamilyPaymentState(
+                                                              family.id,
+                                                              week.id,
+                                                              'MP',
+                                                              weeklyPaymentRecords
+                                                            );
+                                                          if (result?.ok)
+                                                            setWeeklyPaymentPickerFamilyId(
+                                                              ''
+                                                            );
+                                                        }}
+                                                      >
+                                                        MP
+                                                      </Button>
+                                                      <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className="min-h-8 px-2 text-xs"
+                                                        disabled={Boolean(
+                                                          savingAction ||
+                                                          paymentCycleBusy
+                                                        )}
+                                                        onClick={async () => {
+                                                          const result =
+                                                            await setFamilyPaymentState(
+                                                              family.id,
+                                                              week.id,
+                                                              'EFT',
+                                                              weeklyPaymentRecords
+                                                            );
+                                                          if (result?.ok)
+                                                            setWeeklyPaymentPickerFamilyId(
+                                                              ''
+                                                            );
+                                                        }}
+                                                      >
+                                                        EFT
+                                                      </Button>
+                                                    </>
+                                                  )}
                                                 </div>
                                               )}
                                           </article>
