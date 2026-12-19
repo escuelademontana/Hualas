@@ -61,10 +61,16 @@ const familyPaymentSchema = z.object({
   serviceDayId: z.string().min(1).optional(),
   method: z.enum(['CASH', 'EFT', 'MERCADO_PAGO_IN_PERSON']),
 });
-const undoPaymentSchema = z.object({
-  action: z.literal('undoPayment'),
-  paymentId: z.string().min(1),
-});
+const undoPaymentSchema = z.union([
+  z.object({
+    action: z.literal('undoPayment'),
+    paymentId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal('undoPayment'),
+    paymentIds: z.array(z.string().min(1)).min(1),
+  }),
+]);
 const closeTripSchema = z.object({
   action: z.literal('closeTrip'),
   serviceDayId: z.string().min(1),
@@ -637,8 +643,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, amount }, { status: 201 });
   }
   if (data.action === 'undoPayment') {
-    const payment = await prisma.transportPayment.findUnique({
-      where: { id: data.paymentId },
+    const requestedPaymentIds = (data.paymentIds ?? [
+      data.paymentId,
+    ]) as string[];
+    const paymentIds = Array.from(new Set<string>(requestedPaymentIds));
+    if (paymentIds.length !== requestedPaymentIds.length)
+      return NextResponse.json({ error: 'duplicate_payment' }, { status: 400 });
+    const payments = await prisma.transportPayment.findMany({
+      where: { id: { in: paymentIds } },
       select: {
         id: true,
         amount: true,
@@ -653,49 +665,49 @@ export async function POST(request: Request) {
         },
       },
     });
-    if (!payment || !payment.parts.length)
+    if (
+      payments.length !== paymentIds.length ||
+      payments.some((payment: any) => !payment.parts.length)
+    )
       return NextResponse.json({ error: 'not_found' }, { status: 404 });
     const familyIds = new Set(
-      payment.parts.map((part: any) => part.leg.reservation.userId)
+      payments.flatMap((payment: any) =>
+        payment.parts.map((part: any) => part.leg.reservation.userId)
+      )
     );
     if (familyIds.size !== 1)
       return NextResponse.json(
         { error: 'mixed_family_payment_not_reversible' },
         { status: 409 }
       );
-    const alreadyVoided = await prisma.dbAuditLog.findFirst({
-      where: {
-        model: 'TransportPayment',
-        action: 'void_payment',
-        recordId: payment.id,
-      },
-      select: { id: true },
-    });
-    if (alreadyVoided)
+    const voidedPaymentIds = await getVoidedTransportPaymentIds(paymentIds);
+    if (voidedPaymentIds.size)
       return NextResponse.json(
         { error: 'payment_already_voided' },
         { status: 409 }
       );
     const voidedAt = new Date();
     await basePrisma.$transaction(async (tx) => {
-      await tx.dbAuditLog.create({
-        data: {
-          model: 'TransportPayment',
-          action: 'void_payment',
-          recordId: payment.id,
-          userId: session!.user.id,
-          before: {
-            amount: payment.amount,
-            method: payment.method,
-            createdAt: payment.createdAt.toISOString(),
-            parts: payment.parts.map((part: any) => ({
-              legId: part.legId,
-              amount: part.amount,
-            })),
+      for (const payment of payments) {
+        await tx.dbAuditLog.create({
+          data: {
+            model: 'TransportPayment',
+            action: 'void_payment',
+            recordId: payment.id,
+            userId: session!.user.id,
+            before: {
+              amount: payment.amount,
+              method: payment.method,
+              createdAt: payment.createdAt.toISOString(),
+              parts: payment.parts.map((part: any) => ({
+                legId: part.legId,
+                amount: part.amount,
+              })),
+            },
+            after: { voidedAt: voidedAt.toISOString() },
           },
-          after: { voidedAt: voidedAt.toISOString() },
-        },
-      });
+        });
+      }
     });
     return NextResponse.json({ ok: true });
   }

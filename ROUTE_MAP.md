@@ -68,9 +68,11 @@ route, update this file in the same change.
     `src/app/admin/transport-admins/transport-admin-grants.tsx`.
     Group labels show only the animal name. The panel calculates 15/19-seat
     van requirements from each day's bookings. Service-day headings show the
-    enrolled total. A day selector opens its roster immediately, with group
-    cards showing each group's destination and count; attendance is per child and direction, while
-    payments stay grouped by booking family. Staff record daily charges of $8,000 per
+    enrolled total. A weekday/date selector opens its roster immediately, with
+    group cards showing each group's destination and count; attendance is per
+    child and direction, while payments stay grouped by booking family. Daily
+    and weekly payment buttons cycle through DEBE, MP, and EFT; returning to
+    DEBE reverses the payment. Staff record daily charges of $8,000 per
     child or one $25,000 payment per child's full four-day week by Mercado Pago
     or EFT, and reverse a mistaken payment. Weekly bookings are excluded from
     daily payment actions. Reversals

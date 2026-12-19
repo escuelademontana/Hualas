@@ -11,6 +11,7 @@ import {
 } from '@/lib/cycle-2027-groups';
 import { getTransportFleetPlan } from '@/lib/transport/fleet';
 import { getFullWeekChildIds } from '@/lib/transport/pricing';
+import AraucanaIntegration from './araucana-integration';
 
 const getFamilyId = (trip: any) =>
   trip.reservation.userId ??
@@ -46,9 +47,27 @@ function groupTripsByTransportGroup(trips: any[]) {
   return Array.from(groups.values());
 }
 
+function formatTransportServiceDay(date: string | Date) {
+  const dateValue = new Date(date);
+  const parts = new Intl.DateTimeFormat('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).formatToParts(dateValue);
+  const weekday = parts.find((part) => part.type === 'weekday')?.value ?? '';
+  const day = parts.find((part) => part.type === 'day')?.value ?? '';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  const capitalizedWeekday =
+    weekday.charAt(0).toLocaleUpperCase('es-AR') + weekday.slice(1);
+  return `${capitalizedWeekday} · ${day} de ${month}`;
+}
+
 export default function TransportAdminPanel() {
   const [data, setData] = useState<any>({ weeks: [], permissions: {} });
-  const [activeTab, setActiveTab] = useState<'gestion' | 'permisos'>('gestion');
+  const [activeTab, setActiveTab] = useState<
+    'gestion' | 'permisos' | 'araucana'
+  >('gestion');
   const [message, setMessage] = useState('');
   const [weekName, setWeekName] = useState('');
   const [start, setStart] = useState('');
@@ -61,6 +80,7 @@ export default function TransportAdminPanel() {
   const [serviceDayId, setServiceDayId] = useState('');
   const [operationDayId, setOperationDayId] = useState('');
   const [savingAction, setSavingAction] = useState('');
+  const [paymentCycleBusy, setPaymentCycleBusy] = useState(false);
 
   const refresh = () =>
     fetch('/api/transporte/admin')
@@ -93,22 +113,31 @@ export default function TransportAdminPanel() {
   }, []);
   const post = async (body: unknown, method = 'POST') => {
     setSavingAction((body as { action?: string })?.action ?? 'saving');
-    const response = await fetch('/api/transporte/admin', {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const result = await response.json().catch(() => ({}));
-    setMessage(
-      response.ok
-        ? 'Cambios guardados.'
-        : result.error === 'fixed_fare_requires_full_payment'
-          ? 'Hay un pago anterior incompleto. Deshacelo antes de registrar la tarifa completa.'
-          : 'No se pudo guardar. Revisá los datos y probá otra vez.'
-    );
-    if (response.ok) await refresh();
-    setSavingAction('');
-    return { ok: response.ok, result };
+    try {
+      const response = await fetch('/api/transporte/admin', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      setMessage(
+        response.ok
+          ? 'Cambios guardados.'
+          : result.error === 'fixed_fare_requires_full_payment'
+            ? 'Hay un pago anterior incompleto. Deshacelo antes de registrar la tarifa completa.'
+            : 'No se pudo guardar. Revisá los datos y probá otra vez.'
+      );
+      if (response.ok) await refresh();
+      return { ok: response.ok, result };
+    } catch {
+      setMessage(
+        'No pudimos confirmar el cambio. Revisá el estado antes de volver a tocar.'
+      );
+      await refresh();
+      return { ok: false, result: {} };
+    } finally {
+      setSavingAction('');
+    }
   };
 
   const saveWeek = () => {
@@ -181,7 +210,7 @@ export default function TransportAdminPanel() {
     method: 'CASH' | 'EFT' | 'MERCADO_PAGO_IN_PERSON',
     serviceDayId?: string
   ) => {
-    await post({
+    return post({
       action: 'paymentForFamily',
       familyUserId,
       weekId,
@@ -190,8 +219,62 @@ export default function TransportAdminPanel() {
     });
   };
 
-  const undoPayment = async (paymentId: string) => {
-    await post({ action: 'undoPayment', paymentId });
+  const undoPayment = async (paymentIdOrIds: string | string[]) => {
+    return post(
+      Array.isArray(paymentIdOrIds)
+        ? { action: 'undoPayment', paymentIds: paymentIdOrIds }
+        : { action: 'undoPayment', paymentId: paymentIdOrIds }
+    );
+  };
+
+  const setFamilyPaymentState = async (
+    familyUserId: string,
+    weekId: string,
+    nextState: 'DEBE' | 'MP' | 'EFT',
+    activePaymentRecords: any[],
+    serviceDayId?: string
+  ) => {
+    setPaymentCycleBusy(true);
+    try {
+      if (activePaymentRecords.length) {
+        const undone = await undoPayment(
+          activePaymentRecords.map((record) => record.payment.id)
+        );
+        if (!undone.ok) return;
+      }
+      if (nextState === 'DEBE') return;
+      const result = await payForFamily(
+        familyUserId,
+        weekId,
+        nextState === 'MP' ? 'MERCADO_PAGO_IN_PERSON' : 'EFT',
+        serviceDayId
+      );
+      if (!result?.ok && activePaymentRecords.length) {
+        const previousMethods = new Set(
+          activePaymentRecords.map((record) => record.payment.method)
+        );
+        if (previousMethods.size === 1) {
+          const previousMethod = activePaymentRecords[0].payment.method;
+          const restored = await payForFamily(
+            familyUserId,
+            weekId,
+            previousMethod,
+            serviceDayId
+          );
+          if (restored?.ok)
+            setMessage(
+              'No se cambió el medio de pago; conservamos el anterior.'
+            );
+        }
+      }
+    } catch {
+      setMessage(
+        'No pudimos confirmar el cambio de pago. Revisá el estado antes de volver a tocar.'
+      );
+      await refresh();
+    } finally {
+      setPaymentCycleBusy(false);
+    }
   };
 
   const closeTrip = async (serviceDayId: string) => {
@@ -216,6 +299,15 @@ export default function TransportAdminPanel() {
         >
           Operación
         </Button>
+        {data.isAdmin && (
+          <Button
+            type="button"
+            variant={activeTab === 'araucana' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('araucana')}
+          >
+            Araucana
+          </Button>
+        )}
         {data.isAdmin && (
           <Button
             type="button"
@@ -382,7 +474,7 @@ export default function TransportAdminPanel() {
                     .filter((day: any) => day.hasService)
                     .map((day: any) => (
                       <option key={day.id} value={day.id}>
-                        {week.name} · {day.date.slice(0, 10)}
+                        {formatTransportServiceDay(day.date)}
                       </option>
                     ))
                 )}
@@ -399,9 +491,8 @@ export default function TransportAdminPanel() {
                   key={`operations-${week.id}`}
                   hidden={selectedDayIndex < 0}
                 >
-                  <h3 className="mb-2 font-semibold">{week.name}</h3>
                   <div className="space-y-2">
-                    {week.days.map((day: any, dayIndex: number) => {
+                    {week.days.map((day: any) => {
                       if (day.id !== operationDayId) return null;
                       const families = groupTripsByFamily(day.trips ?? []);
                       const groups = groupTripsByTransportGroup(
@@ -481,7 +572,7 @@ export default function TransportAdminPanel() {
                                 return (
                                   <section
                                     key={group.groupName}
-                                    className="overflow-hidden rounded-xl border"
+                                    className="overflow-hidden rounded-xl bg-muted/20"
                                   >
                                     <header className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-4 py-3">
                                       <div>
@@ -498,7 +589,7 @@ export default function TransportAdminPanel() {
                                         {groupChildCount} inscriptos
                                       </span>
                                     </header>
-                                    <div className="space-y-3 p-3">
+                                    <div className="divide-y divide-border px-3">
                                       {groupFamilies.map((groupFamily: any) => {
                                         const family =
                                           families.find(
@@ -615,37 +706,46 @@ export default function TransportAdminPanel() {
                                             }
                                           }
                                         }
-                                        const paidToday = Array.from(
+                                        const familyPaymentEntries = Array.from(
                                           paymentRecords.values()
-                                        )
-                                          .filter(
+                                        );
+                                        const dailyPaymentRecords =
+                                          familyPaymentEntries.filter(
                                             (record: any) =>
                                               record.days.size === 1 &&
                                               record.days.has(day.id)
-                                          )
-                                          .reduce(
-                                            (sum, record: any) =>
-                                              sum + record.payment.amount,
-                                            0
                                           );
-                                        const paymentsToUndo = Array.from(
-                                          paymentRecords.values()
-                                        ).filter((record: any) => {
-                                          const firstDayIndex = Math.min(
-                                            ...Array.from(
-                                              record.days as Set<string>
-                                            ).map((id) =>
-                                              week.days.findIndex(
-                                                (serviceDay: any) =>
-                                                  serviceDay.id === id
-                                              )
+                                        const weeklyPaymentRecords =
+                                          familyPaymentEntries.filter(
+                                            (record: any) =>
+                                              record.days.size > 1
+                                          );
+                                        const getPaidMethod = (
+                                          records: any[]
+                                        ) => {
+                                          const methods = new Set(
+                                            records.map(
+                                              (record) => record.payment.method
                                             )
                                           );
-                                          return (
-                                            firstDayIndex === dayIndex &&
-                                            record.familyIds.size === 1
-                                          );
-                                        });
+                                          if (methods.size > 1) return 'MIXTO';
+                                          if (
+                                            methods.has(
+                                              'MERCADO_PAGO_IN_PERSON'
+                                            )
+                                          )
+                                            return 'MP';
+                                          if (methods.has('EFT')) return 'EFT';
+                                          return methods.has('CASH')
+                                            ? 'EFECTIVO'
+                                            : 'NONE';
+                                        };
+                                        const dailyPaymentStatus = dueToday
+                                          ? 'DEBE'
+                                          : getPaidMethod(dailyPaymentRecords);
+                                        const weeklyPaymentStatus = dueWeek
+                                          ? 'DEBE'
+                                          : getPaidMethod(weeklyPaymentRecords);
                                         const childrenById = new Map<
                                           string,
                                           any[]
@@ -663,14 +763,6 @@ export default function TransportAdminPanel() {
                                         const familyChildren = Array.from(
                                           childrenById.entries()
                                         );
-                                        const isFirstFamilyDay = !week.days
-                                          .slice(0, dayIndex)
-                                          .some((serviceDay: any) =>
-                                            (serviceDay.trips ?? []).some(
-                                              (trip: any) =>
-                                                getFamilyId(trip) === family.id
-                                            )
-                                          );
                                         const familyLabel =
                                           family.name ||
                                           familyChildren
@@ -691,22 +783,9 @@ export default function TransportAdminPanel() {
                                               </h4>
                                               {data.permissions
                                                 ?.managePayments &&
-                                                showFamilyPayments && (
-                                                  <p className="text-xs text-muted-foreground">
-                                                    Hoy:{' '}
-                                                    {paidToday
-                                                      ? 'pago registrado'
-                                                      : 'sin pagos'}
-                                                    {dueToday
-                                                      ? ` · debe $${dueToday.toLocaleString('es-AR')}`
-                                                      : ''}
-                                                  </p>
-                                                )}
-                                              {data.permissions
-                                                ?.managePayments &&
                                                 !showFamilyPayments && (
                                                   <p className="text-xs text-muted-foreground">
-                                                    Pago familiar en{' '}
+                                                    Pago en{' '}
                                                     {getCycle2027GroupLabel(
                                                       familyPaymentGroup
                                                     )}
@@ -721,7 +800,7 @@ export default function TransportAdminPanel() {
                                                   return (
                                                     <div
                                                       key={childId}
-                                                      className="border-t py-2 first:border-0"
+                                                      className="py-2"
                                                     >
                                                       <p className="font-medium">
                                                         {child.name}{' '}
@@ -776,141 +855,102 @@ export default function TransportAdminPanel() {
                                             </div>
                                             {data.permissions?.managePayments &&
                                               showFamilyPayments && (
-                                                <div className="mt-2 space-y-2 border-t pt-2">
-                                                  <p className="text-sm">
-                                                    Semana · pago único:{' '}
-                                                    {dueWeek
-                                                      ? `debe $${dueWeek.toLocaleString('es-AR')}`
-                                                      : 'al día'}
-                                                  </p>
-                                                  <div className="flex flex-wrap gap-2">
-                                                    <Button
-                                                      className="min-h-11 px-3 py-1 text-sm"
-                                                      disabled={
-                                                        !dueToday ||
-                                                        Boolean(savingAction)
-                                                      }
-                                                      onClick={() =>
-                                                        payForFamily(
-                                                          family.id,
-                                                          week.id,
-                                                          'MERCADO_PAGO_IN_PERSON',
-                                                          day.id
-                                                        )
-                                                      }
-                                                    >
-                                                      Día · MP
-                                                    </Button>
-                                                    <Button
-                                                      className="min-h-11 px-3 py-1 text-sm"
-                                                      variant="outline"
-                                                      disabled={
-                                                        !dueToday ||
-                                                        Boolean(savingAction)
-                                                      }
-                                                      onClick={() =>
-                                                        payForFamily(
-                                                          family.id,
-                                                          week.id,
-                                                          'EFT',
-                                                          day.id
-                                                        )
-                                                      }
-                                                    >
-                                                      Día · EFT
-                                                    </Button>
-                                                    {isFirstFamilyDay && (
-                                                      <>
-                                                        <Button
-                                                          className="min-h-11 px-3 py-1 text-sm"
-                                                          disabled={
-                                                            !dueWeek ||
-                                                            Boolean(
-                                                              savingAction
-                                                            )
-                                                          }
-                                                          onClick={() =>
-                                                            payForFamily(
-                                                              family.id,
-                                                              week.id,
-                                                              'MERCADO_PAGO_IN_PERSON'
-                                                            )
-                                                          }
-                                                        >
-                                                          Semana · MP
-                                                        </Button>
-                                                        <Button
-                                                          className="min-h-11 px-3 py-1 text-sm"
-                                                          variant="outline"
-                                                          disabled={
-                                                            !dueWeek ||
-                                                            Boolean(
-                                                              savingAction
-                                                            )
-                                                          }
-                                                          onClick={() =>
-                                                            payForFamily(
-                                                              family.id,
-                                                              week.id,
-                                                              'EFT'
-                                                            )
-                                                          }
-                                                        >
-                                                          Semana · EFT
-                                                        </Button>
-                                                      </>
-                                                    )}
-                                                  </div>
-                                                  {paymentsToUndo.length >
-                                                    0 && (
-                                                    <div className="flex flex-wrap gap-2">
-                                                      {paymentsToUndo.map(
-                                                        (record: any) => {
-                                                          const isWeekly =
-                                                            record.days.size >
-                                                            1;
-                                                          const method =
-                                                            record.payment
-                                                              .method ===
-                                                            'MERCADO_PAGO_IN_PERSON'
-                                                              ? 'MP'
-                                                              : record.payment
-                                                                    .method ===
-                                                                  'CASH'
-                                                                ? 'efectivo'
-                                                                : 'EFT';
-                                                          return (
-                                                            <Button
-                                                              key={
-                                                                record.payment
-                                                                  .id
-                                                              }
-                                                              variant="ghost"
-                                                              className="px-3 py-1.5"
-                                                              disabled={Boolean(
-                                                                savingAction
-                                                              )}
-                                                              onClick={() =>
-                                                                undoPayment(
-                                                                  record.payment
-                                                                    .id
-                                                                )
-                                                              }
-                                                            >
-                                                              Deshacer pago{' '}
-                                                              {isWeekly
-                                                                ? 'semanal'
-                                                                : 'del día'}{' '}
-                                                              {method} · $
-                                                              {record.payment.amount.toLocaleString(
-                                                                'es-AR'
-                                                              )}
-                                                            </Button>
-                                                          );
+                                                <div className="mt-2 flex flex-wrap gap-2 border-t py-2">
+                                                  {dailyFamilyTrips.length >
+                                                    0 &&
+                                                    dailyPaymentStatus !==
+                                                      'NONE' && (
+                                                      <Button
+                                                        type="button"
+                                                        className="min-h-10 px-3 text-sm"
+                                                        variant={
+                                                          dailyPaymentStatus ===
+                                                          'DEBE'
+                                                            ? 'outline'
+                                                            : 'primary'
                                                         }
-                                                      )}
-                                                    </div>
-                                                  )}
+                                                        aria-pressed={
+                                                          dailyPaymentStatus !==
+                                                          'DEBE'
+                                                        }
+                                                        disabled={Boolean(
+                                                          savingAction ||
+                                                          paymentCycleBusy
+                                                        )}
+                                                        onClick={() => {
+                                                          const nextState =
+                                                            dailyPaymentStatus ===
+                                                            'DEBE'
+                                                              ? 'MP'
+                                                              : dailyPaymentStatus ===
+                                                                  'MP'
+                                                                ? 'EFT'
+                                                                : 'DEBE';
+                                                          void setFamilyPaymentState(
+                                                            family.id,
+                                                            week.id,
+                                                            nextState,
+                                                            dailyPaymentRecords,
+                                                            day.id
+                                                          );
+                                                        }}
+                                                      >
+                                                        {dailyPaymentStatus ===
+                                                        'DEBE'
+                                                          ? `Día · DEBE $${dueToday.toLocaleString('es-AR')}`
+                                                          : dailyPaymentStatus ===
+                                                              'EFECTIVO'
+                                                            ? 'Día · efectivo'
+                                                            : `Día · ${dailyPaymentStatus}`}
+                                                      </Button>
+                                                    )}
+                                                  {weeklyFamilyTrips.length >
+                                                    0 &&
+                                                    weeklyPaymentStatus !==
+                                                      'NONE' && (
+                                                      <Button
+                                                        type="button"
+                                                        className="min-h-10 px-3 text-sm"
+                                                        variant={
+                                                          weeklyPaymentStatus ===
+                                                          'DEBE'
+                                                            ? 'outline'
+                                                            : 'primary'
+                                                        }
+                                                        aria-pressed={
+                                                          weeklyPaymentStatus !==
+                                                          'DEBE'
+                                                        }
+                                                        disabled={Boolean(
+                                                          savingAction ||
+                                                          paymentCycleBusy
+                                                        )}
+                                                        onClick={() => {
+                                                          const nextState =
+                                                            weeklyPaymentStatus ===
+                                                            'DEBE'
+                                                              ? 'MP'
+                                                              : weeklyPaymentStatus ===
+                                                                  'MP'
+                                                                ? 'EFT'
+                                                                : 'DEBE';
+                                                          void setFamilyPaymentState(
+                                                            family.id,
+                                                            week.id,
+                                                            nextState,
+                                                            weeklyPaymentRecords
+                                                          );
+                                                        }}
+                                                      >
+                                                        {weeklyPaymentStatus ===
+                                                        'DEBE'
+                                                          ? `Semana · DEBE $${dueWeek.toLocaleString('es-AR')}`
+                                                          : weeklyPaymentStatus ===
+                                                              'EFECTIVO'
+                                                            ? 'Semana · efectivo'
+                                                            : `Semana · ${weeklyPaymentStatus}`}
+                                                      </Button>
+                                                    )}
                                                 </div>
                                               )}
                                           </article>
@@ -1020,6 +1060,9 @@ export default function TransportAdminPanel() {
           </p>
           <TransportAdminGrants />
         </section>
+      )}
+      {activeTab === 'araucana' && data.isAdmin && (
+        <AraucanaIntegration weeks={data.weeks} />
       )}
     </main>
   );

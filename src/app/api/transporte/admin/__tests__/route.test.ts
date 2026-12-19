@@ -16,7 +16,7 @@ jest.mock('@/lib/prisma', () => ({
       findMany: jest.fn(),
       update: jest.fn(),
     },
-    transportPayment: { create: jest.fn(), findUnique: jest.fn() },
+    transportPayment: { create: jest.fn(), findMany: jest.fn() },
     dbAuditLog: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -470,19 +470,34 @@ describe('/api/transporte/admin scoped access', () => {
   });
 
   it('reverses a mistaken family payment while retaining its audit record', async () => {
-    (prisma.transportPayment.findUnique as jest.Mock).mockResolvedValue({
-      id: 'payment-1',
-      amount: 8000,
-      method: 'CASH',
-      createdAt: new Date('2026-12-01T12:00:00.000Z'),
-      parts: [
-        {
-          legId: 'leg-1',
-          amount: 8000,
-          leg: { reservation: { userId: 'adult-1' } },
-        },
-      ],
-    });
+    (prisma.transportPayment.findMany as jest.Mock).mockResolvedValue([
+      {
+        id: 'payment-1',
+        amount: 8000,
+        method: 'CASH',
+        createdAt: new Date('2026-12-01T12:00:00.000Z'),
+        parts: [
+          {
+            legId: 'leg-1',
+            amount: 8000,
+            leg: { reservation: { userId: 'adult-1' } },
+          },
+        ],
+      },
+      {
+        id: 'payment-2',
+        amount: 8000,
+        method: 'EFT',
+        createdAt: new Date('2026-12-01T12:00:00.000Z'),
+        parts: [
+          {
+            legId: 'leg-2',
+            amount: 8000,
+            leg: { reservation: { userId: 'adult-1' } },
+          },
+        ],
+      },
+    ]);
     (basePrisma.$transaction as jest.Mock).mockImplementation(
       (callback: (tx: any) => Promise<void>) =>
         callback({ dbAuditLog: { create: prisma.dbAuditLog.create } })
@@ -492,12 +507,16 @@ describe('/api/transporte/admin scoped access', () => {
       new Request('http://localhost/api/transporte/admin', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'undoPayment', paymentId: 'payment-1' }),
+        body: JSON.stringify({
+          action: 'undoPayment',
+          paymentIds: ['payment-1', 'payment-2'],
+        }),
       })
     );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
+    expect(prisma.dbAuditLog.create).toHaveBeenCalledTimes(2);
     expect(prisma.dbAuditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

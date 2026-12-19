@@ -230,10 +230,13 @@ Database integrity notes:
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
   fares, and payment status, without guardian contact data. In
-  `/transporte/admin`, staff choose the service day from a day selector and
-  see its enrolled total and group cards immediately; each card shows that
-  group's destination and enrolled count. Attendance stays per child and direction; payments stay
-  grouped by the adult account that booked them. Staff can record daily charges
+  `/transporte/admin`, staff choose the service day by weekday and date and see
+  its enrolled total and group cards immediately; each card shows that group's
+  destination and enrolled count. Attendance stays per child and direction;
+  payments stay grouped by the adult account that booked them. A compact daily
+  status button cycles through DEBE, MP, and EFT; a separate full-week button
+  cycles through unpaid, MP, and EFT. Returning either status to DEBE reverses
+  the payment through `DbAuditLog`. Staff can record daily charges
   of $8,000 per child or one weekly
   charge of $25,000 per full-week child under that family account, using
   Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. Weekly bookings are excluded
