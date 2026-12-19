@@ -683,7 +683,7 @@ export default function TransportAdminPanel() {
                                         return (
                                           <article
                                             key={family.id}
-                                            className="rounded-lg border p-3"
+                                            className="py-2"
                                           >
                                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                               <h4 className="font-semibold">
@@ -721,7 +721,7 @@ export default function TransportAdminPanel() {
                                                   return (
                                                     <div
                                                       key={childId}
-                                                      className="rounded-md bg-muted/40 p-3"
+                                                      className="border-t py-2 first:border-0"
                                                     >
                                                       <p className="font-medium">
                                                         {child.name}{' '}
@@ -740,7 +740,7 @@ export default function TransportAdminPanel() {
                                                                     ? 'primary'
                                                                     : 'outline'
                                                                 }
-                                                                className="min-h-11 px-4"
+                                                                className="min-h-11 px-3 text-sm"
                                                                 aria-pressed={Boolean(
                                                                   trip.boardedAt
                                                                 )}
@@ -776,7 +776,7 @@ export default function TransportAdminPanel() {
                                             </div>
                                             {data.permissions?.managePayments &&
                                               showFamilyPayments && (
-                                                <div className="mt-3 space-y-2">
+                                                <div className="mt-2 space-y-2 border-t pt-2">
                                                   <p className="text-sm">
                                                     Semana · pago único:{' '}
                                                     {dueWeek
@@ -785,7 +785,7 @@ export default function TransportAdminPanel() {
                                                   </p>
                                                   <div className="flex flex-wrap gap-2">
                                                     <Button
-                                                      className="px-3 py-1.5"
+                                                      className="min-h-11 px-3 py-1 text-sm"
                                                       disabled={
                                                         !dueToday ||
                                                         Boolean(savingAction)
@@ -802,7 +802,7 @@ export default function TransportAdminPanel() {
                                                       Día · MP
                                                     </Button>
                                                     <Button
-                                                      className="px-3 py-1.5"
+                                                      className="min-h-11 px-3 py-1 text-sm"
                                                       variant="outline"
                                                       disabled={
                                                         !dueToday ||
@@ -822,7 +822,7 @@ export default function TransportAdminPanel() {
                                                     {isFirstFamilyDay && (
                                                       <>
                                                         <Button
-                                                          className="px-3 py-1.5"
+                                                          className="min-h-11 px-3 py-1 text-sm"
                                                           disabled={
                                                             !dueWeek ||
                                                             Boolean(
@@ -840,7 +840,7 @@ export default function TransportAdminPanel() {
                                                           Semana · MP
                                                         </Button>
                                                         <Button
-                                                          className="px-3 py-1.5"
+                                                          className="min-h-11 px-3 py-1 text-sm"
                                                           variant="outline"
                                                           disabled={
                                                             !dueWeek ||
@@ -926,13 +926,25 @@ export default function TransportAdminPanel() {
                               </p>
                             )}
                             {data.permissions?.manageAttendance && (
-                              <div className="rounded-md border p-3">
-                                <h4 className="font-semibold">
-                                  Cierre del viaje ·{' '}
-                                  {closure ? 'guardado' : 'pendiente'}
-                                </h4>
+                              <details
+                                className="rounded-xl border p-3"
+                                open={!closure}
+                              >
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                                  <span>
+                                    {closure
+                                      ? `Cierre guardado · ${(closure.groups ?? []).reduce((count: number, group: any) => count + group.participants.length, 0)} viajaron`
+                                      : 'Cierre del viaje · pendiente'}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-muted-foreground"
+                                  >
+                                    ⌄
+                                  </span>
+                                </summary>
                                 {closure?.groups?.length ? (
-                                  <div className="mt-2 space-y-2">
+                                  <div className="mt-3 space-y-2">
                                     {closure.groups.map((group: any) => (
                                       <div
                                         key={group.groupName}
@@ -965,6 +977,10 @@ export default function TransportAdminPanel() {
                                       </div>
                                     ))}
                                   </div>
+                                ) : closure ? (
+                                  <p className="mt-2 text-sm text-muted-foreground">
+                                    El cierre se guardó sin pasajeros.
+                                  </p>
                                 ) : (
                                   <p className="mt-1 text-sm text-muted-foreground">
                                     Todavía no hay pasajeros marcados como
@@ -972,7 +988,7 @@ export default function TransportAdminPanel() {
                                   </p>
                                 )}
                                 <Button
-                                  className="mt-3"
+                                  className="mt-3 min-h-11 px-4"
                                   disabled={Boolean(savingAction)}
                                   onClick={() => closeTrip(day.id)}
                                 >
@@ -980,7 +996,7 @@ export default function TransportAdminPanel() {
                                     ? 'Actualizar cierre'
                                     : 'Cerrar viaje'}
                                 </Button>
-                              </div>
+                              </details>
                             )}
                           </div>
                         </div>

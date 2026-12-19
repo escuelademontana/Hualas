@@ -241,8 +241,10 @@ Database integrity notes:
   weekly action. Undoing a mistaken payment keeps the original payment and writes a
   `void_payment` event to `DbAuditLog`; balances and reports ignore reversed
   payments. Historical cash and EFT payments remain readable. The selected-day
-  view also contains the close-trip manifest, grouped by transport group, destination,
-  participant, and boarded direction. `/transporte/admin/informe` is restricted
+  view also contains the close-trip manifest, grouped by transport group,
+  destination, participant, and boarded direction; a saved manifest starts
+  collapsed so it does not displace the active roster on mobile.
+  `/transporte/admin/informe` is restricted
   to the active ADMIN profile and reports passengers who boarded, collections
   by Mercado Pago, cash, and legacy transfer, and outstanding balances grouped
   by booking adult account. Outstanding balances are calculated from active

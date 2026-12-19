@@ -76,7 +76,8 @@ route, update this file in the same change.
     daily payment actions. Reversals
     are retained in `DbAuditLog`. The same day view contains the close-trip
     manifest grouped by transport group, destination, participant, and boarded
-    direction. The report link is visible only to active ADMINs.
+    direction. Saved manifests start collapsed so the roster stays visible on mobile.
+    The report link is visible only to active ADMINs.
 - `/transporte/admin/informe` -> `src/app/transporte/admin/informe/page.tsx`
   - Active ADMIN only. `transport-report.tsx` summarizes weekly collections by
     Mercado Pago, cash, and legacy transfers, lists boarded passengers by date,
