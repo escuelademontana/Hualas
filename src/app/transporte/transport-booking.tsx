@@ -224,6 +224,17 @@ export default function TransportBooking() {
     });
   };
 
+  const cycleTripDirections = (childId: string, dayId: string) => {
+    const current = selected[`${childId}:${dayId}`];
+    const nextDirections =
+      current?.size === 2
+        ? ['OUTBOUND']
+        : current?.has('OUTBOUND')
+          ? ['RETURN']
+          : ['OUTBOUND', 'RETURN'];
+    setTripDirections(childId, dayId, nextDirections);
+  };
+
   const participatingChildren = children.filter(
     (child) => !excludedChildIds.has(child.id)
   );
@@ -416,11 +427,19 @@ export default function TransportBooking() {
     <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Transporte de verano</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            $8.000 por día · $25.000 por semana completa (pago único por
-            hija/o).
-          </p>
+          <h1 className="text-3xl font-bold">🚌 Transporte</h1>
+          <div className="mt-4 grid max-w-lg grid-cols-2 gap-3 rounded-xl border bg-card p-3">
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Por día</p>
+              <p className="text-lg font-bold">$8.000</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">
+                Semana completa · pago único
+              </p>
+              <p className="text-lg font-bold">$25.000</p>
+            </div>
+          </div>
         </div>
         <Link href="/transporte/mis-reservas" className="text-sm underline">
           Mis reservas
@@ -484,17 +503,15 @@ export default function TransportBooking() {
                           ) || 'Grupo pendiente'}
                         </p>
                         <Button
-                          className="mt-1 h-auto p-0 text-sm underline"
-                          variant="ghost"
+                          className="mt-1 h-8 rounded-full px-3 text-xs"
+                          variant="outline"
                           onClick={() =>
                             setEditingChildId(
                               editingChildId === child.id ? null : child.id
                             )
                           }
                         >
-                          {editingChildId === child.id
-                            ? 'Cerrar edición'
-                            : 'Editar info'}
+                          {editingChildId === child.id ? 'Cerrar' : 'Editar'}
                         </Button>
                       </div>
                       <button
@@ -676,14 +693,7 @@ export default function TransportBooking() {
           <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-2xl font-bold">Elegí tus días</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Tocá un día para reservarlo para todas/os. Después podés ajustar
-                cada hija/o.
-              </p>
             </div>
-            <Button variant="outline" onClick={() => setBookingStep(1)}>
-              Editar viajeras/os
-            </Button>
           </header>
           <a
             className="mb-4 inline-flex max-w-full items-start gap-2 rounded-lg border p-3 text-sm underline"
@@ -723,10 +733,6 @@ export default function TransportBooking() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-xl font-semibold">{week.name}</h3>
-                    <p className="text-sm text-muted-foreground">
-                      $8.000 por día · $25.000 si reserva los cuatro días (pago
-                      único).
-                    </p>
                   </div>
                   <Button
                     disabled={!weekOpen}
@@ -866,78 +872,57 @@ export default function TransportBooking() {
                             Este día ya cerró.
                           </p>
                         )}
-                        <div className="mt-4 flex flex-wrap gap-2">
+                        <div className="mt-4 space-y-2">
                           {participatingChildren.map((child) => {
                             const directions =
                               selected[`${child.id}:${day.id}`];
-                            return (
-                              <button
-                                key={child.id}
-                                type="button"
-                                aria-pressed={Boolean(directions?.size)}
-                                disabled={!day.reservationOpen}
-                                onClick={() =>
-                                  setTripDirections(
-                                    child.id,
-                                    day.id,
-                                    directions?.size
-                                      ? []
-                                      : ['OUTBOUND', 'RETURN']
-                                  )
-                                }
-                                className={`min-h-10 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${directions?.size ? 'border-primary bg-primary/10 text-foreground' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
-                              >
-                                {directions?.size
-                                  ? `✓ ${child.name} ${child.lastName ?? ''}`
-                                  : `□ ${child.name} ${child.lastName ?? ''}`}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {participatingChildren
-                          .filter(
-                            (child) => selected[`${child.id}:${day.id}`]?.size
-                          )
-                          .map((child) => {
-                            const directions =
-                              selected[`${child.id}:${day.id}`];
-                            const tripValue =
+                            const isSelected = Boolean(directions?.size);
+                            const directionLabel =
                               directions?.size === 2
-                                ? 'both'
+                                ? 'Ida y vuelta'
                                 : directions?.has('OUTBOUND')
-                                  ? 'outbound'
-                                  : 'return';
+                                  ? 'Solo ida'
+                                  : 'Solo vuelta';
                             return (
-                              <label
+                              <div
                                 key={child.id}
-                                className="mt-3 flex items-center justify-between gap-3 text-sm"
+                                className="flex items-center gap-2"
                               >
-                                <span>{child.name} · tramo</span>
-                                <select
-                                  aria-label={`Tramo de ${child.name} el ${dayLabel}`}
-                                  className="max-w-44 rounded-md border bg-background p-2"
-                                  value={tripValue}
-                                  onChange={(event) =>
+                                <button
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  disabled={!day.reservationOpen}
+                                  onClick={() =>
                                     setTripDirections(
                                       child.id,
                                       day.id,
-                                      event.target.value === 'both'
-                                        ? ['OUTBOUND', 'RETURN']
-                                        : [
-                                            event.target.value === 'outbound'
-                                              ? 'OUTBOUND'
-                                              : 'RETURN',
-                                          ]
+                                      isSelected ? [] : ['OUTBOUND', 'RETURN']
                                     )
                                   }
+                                  className={`min-h-10 min-w-0 flex-1 rounded-md border px-3 py-2 text-left text-sm font-medium transition-colors ${isSelected ? 'border-primary bg-primary/10' : 'bg-background hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50`}
                                 >
-                                  <option value="both">Ida y vuelta</option>
-                                  <option value="outbound">Solo ida</option>
-                                  <option value="return">Solo vuelta</option>
-                                </select>
-                              </label>
+                                  {isSelected ? '✓ ' : '+ '}
+                                  {child.name} {child.lastName ?? ''}
+                                </button>
+                                {isSelected && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Cambiar tramo de ${child.name} el ${dayLabel}; actual: ${directionLabel}`}
+                                    title="Tocá para cambiar el tramo"
+                                    disabled={!day.reservationOpen}
+                                    onClick={() =>
+                                      cycleTripDirections(child.id, day.id)
+                                    }
+                                    className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border bg-background px-2 py-2 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:px-3 sm:text-sm"
+                                  >
+                                    <span>{directionLabel}</span>
+                                    <span aria-hidden="true">↻</span>
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
+                        </div>
                       </article>
                     );
                   })}

@@ -194,23 +194,22 @@ Database integrity notes:
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Booking is a three-step
   flow: choose participating children, select travel from per-day cards, and
-  review the family reservation before confirming. The three step indicators
-  are navigation buttons. Tapping a day card reserves that day for all
-  participating children; compact per-child toggles let families
-  adjust exceptions. A whole-week shortcut is also available. Direction
-  selectors offer ida y vuelta, solo ida, or solo vuelta. One clock-marked note
-  states the 19:00 previous-day booking cutoff. The fare is
+  review the family reservation before confirming. The three progress buttons navigate among steps. Tapping a day card reserves
+  it for all participating children. Each child row has a reserve toggle and
+  a compact button that cycles through ida y vuelta, solo ida, and solo vuelta.
+  A whole-week shortcut is also available. One clock-marked note states the
+  19:00 previous-day booking cutoff. The fare is
   fixed at $8,000 per child per day, regardless of direction, or $25,000 per
   child for all four service days as one weekly payment. The weekly fare is
   never presented or collected as daily installments; daily and full-week
   bookings are collected separately for each child in a family account.
   The booking screen shows only the destination for each participating child's
   assigned group behind the day information control and links the meeting point
-  to the Eco Taxi pin at Plaza San Martín. The final review shows the adult
-  contact details and each child's name/group with an “Editar info” action.
-  Day cards show weekday, full date, 9:00 departure, and 13:45 return without
-  repeating the daily price; the page title shows $8,000 per day and $25,000
-  per week. The add-child form stays closed
+  to the Eco Taxi pin at Plaza San Martín. The final review shows adult contact
+  details and each child's name/group. The child form uses a compact “Editar”
+  button. The header says “🚌 Transporte” and has a bordered fare card for
+  $8,000 per day and $25,000 per full week. Day cards show weekday, full date,
+  9:00 departure, and 13:45 return without repeating the daily price. The add-child form stays closed
   until a family opens it with the “Agregar hija/o” button and closes after a
   successful save.
   `/transporte/mis-reservas` groups fares by day or full week, does not expose
