@@ -59,7 +59,7 @@ const familyPaymentSchema = z.object({
   familyUserId: z.string().min(1),
   weekId: z.string().min(1),
   serviceDayId: z.string().min(1).optional(),
-  method: z.enum(['CASH', 'MERCADO_PAGO_IN_PERSON']),
+  method: z.enum(['CASH', 'EFT', 'MERCADO_PAGO_IN_PERSON']),
 });
 const undoPaymentSchema = z.object({
   action: z.literal('undoPayment'),

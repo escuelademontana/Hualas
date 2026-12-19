@@ -68,11 +68,11 @@ route, update this file in the same change.
     `src/app/admin/transport-admins/transport-admin-grants.tsx`.
     Group labels show only the animal name. The panel calculates 15/19-seat
     van requirements from each day's bookings. Service-day headings show the
-    enrolled total. Expanded day rosters use group cards with each group's
-    destination and count; attendance is per child and direction, while
+    enrolled total. A day selector opens its roster immediately, with group
+    cards showing each group's destination and count; attendance is per child and direction, while
     payments stay grouped by booking family. Staff record daily charges of $8,000 per
     child or one $25,000 payment per child's full four-day week by Mercado Pago
-    or cash, and reverse a mistaken payment. Weekly bookings are excluded from
+    or EFT, and reverse a mistaken payment. Weekly bookings are excluded from
     daily payment actions. Reversals
     are retained in `DbAuditLog`. The same day view contains the close-trip
     manifest grouped by transport group, destination, participant, and boarded
@@ -304,7 +304,7 @@ Methods below come from the current `route.ts` exports.
   - ADMINs configure schedules and destinations. Explicit staff scopes gate
     schedule, destination, attendance, and payment mutations separately. Staff
     payment actions charge one family's outstanding day or week balance using
-    Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or cash. `undoPayment` records an
+    Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. `undoPayment` records an
     auditable reversal in `DbAuditLog` without deleting the original receipt.
     `closeTrip` writes a boarded-passenger manifest to `DbAuditLog`; GET returns
     the latest closure per day to attendance staff. GET omits guardian and

@@ -230,18 +230,18 @@ Database integrity notes:
   includes information needed by their grants: attendance grants expose
   passenger names and boarding state; payment grants expose passenger names,
   fares, and payment status, without guardian contact data. In
-  `/transporte/admin`, staff see the enrolled total in each service-day
-  heading, then expand it to find group cards with that group's destination
-  and enrolled count. Attendance stays per child and direction; payments stay
+  `/transporte/admin`, staff choose the service day from a day selector and
+  see its enrolled total and group cards immediately; each card shows that
+  group's destination and enrolled count. Attendance stays per child and direction; payments stay
   grouped by the adult account that booked them. Staff can record daily charges
   of $8,000 per child or one weekly
   charge of $25,000 per full-week child under that family account, using
-  Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or cash. Weekly bookings are excluded
+  Mercado Pago (`MERCADO_PAGO_IN_PERSON`) or EFT. Weekly bookings are excluded
   from daily payment actions, and partial-week bookings are excluded from the
   weekly action. Undoing a mistaken payment keeps the original payment and writes a
   `void_payment` event to `DbAuditLog`; balances and reports ignore reversed
-  payments. Historical EFT payments remain readable. The day accordion also
-  contains the close-trip manifest, grouped by transport group, destination,
+  payments. Historical cash and EFT payments remain readable. The selected-day
+  view also contains the close-trip manifest, grouped by transport group, destination,
   participant, and boarded direction. `/transporte/admin/informe` is restricted
   to the active ADMIN profile and reports passengers who boarded, collections
   by Mercado Pago, cash, and legacy transfer, and outstanding balances grouped

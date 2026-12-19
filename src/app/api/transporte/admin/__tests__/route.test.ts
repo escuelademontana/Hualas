@@ -345,7 +345,7 @@ describe('/api/transporte/admin scoped access', () => {
           familyUserId: 'adult-1',
           weekId: 'week-1',
           serviceDayId: 'day-1',
-          method: 'CASH',
+          method: 'EFT',
         }),
       })
     );
@@ -363,7 +363,7 @@ describe('/api/transporte/admin scoped access', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           amount: 16000,
-          method: 'CASH',
+          method: 'EFT',
           parts: {
             create: [
               { legId: 'leg-a', amount: 8000 },
