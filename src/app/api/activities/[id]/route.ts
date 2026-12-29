@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { Prisma } from '@prisma/client';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { hasAdminCapability, isActiveAdmin } from '@/lib/roles';
 import { buildAnnualActivityDays } from '@/lib/activities/annual-schedule';
 import { activityUpdateSchema } from '@/lib/validations/activity';
 import {
@@ -221,11 +222,17 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   const session = await getServerSession(authOptions);
-  if (
-    !session ||
-    (session.user.role !== 'ADMIN' && session.user.role !== 'SUPER_ADMIN')
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) {
+    return NextResponse.json(
+      { error: 'Iniciá sesión para continuar.' },
+      { status: 401 }
+    );
+  }
+  if (!isActiveAdmin(session) || !hasAdminCapability(session)) {
+    return NextResponse.json(
+      { error: 'Activá el perfil Administrador para borrar una actividad.' },
+      { status: 403 }
+    );
   }
 
   const activity = await prisma.activity.findUnique({

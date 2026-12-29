@@ -6,6 +6,8 @@ import {
 } from '@/lib/activities/public-activity-cards';
 import PublicActivitiesFeed from './public-activities-feed';
 
+export const dynamic = 'force-dynamic';
+
 export default async function PublicActivitiesPage() {
   let activities: Awaited<
     ReturnType<typeof listActivitiesWithParticipantCount>
@@ -17,8 +19,13 @@ export default async function PublicActivitiesPage() {
     activities = [];
   }
 
+  const visibleActivities = activities.filter(
+    (activity) =>
+      activity.publicCatalogVisible && Boolean(activity.image?.trim())
+  );
+
   const cards: PublicActivityCard[] = buildPublicActivityCards(
-    activities,
+    visibleActivities,
     () => '/activities/join',
     'Elegir actividad'
   );
@@ -38,9 +45,8 @@ export default async function PublicActivitiesPage() {
               Actividades del club
             </h1>
             <p className="text-base leading-7 text-muted-foreground sm:text-lg">
-              Un catálogo público para explorar todas las actividades en un solo
-              lugar, descubrir fechas, cupos y precios, y entrar al detalle para
-              inscribirte cuando quieras.
+              Explorá las actividades del club con foto de portada, descubrí
+              fechas, cupos y precios, y elegí dónde inscribirte.
             </p>
           </div>
 

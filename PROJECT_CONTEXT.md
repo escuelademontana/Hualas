@@ -128,6 +128,10 @@ Database integrity notes:
 
 - Public users can see the home/contact pages, the public activity catalog at
   `/public-activities`, and auth pages.
+- The public catalog shows activities enabled by an administrator for the
+  public catalog and with a cover image. Visibility is independent of dates.
+  The activity list in `/activities` provides a visibility switch and keeps
+  historical records available to administrators.
 - The home page's "Agenda del club / Próximas actividades" header links to the
   public activity catalog so visitors can browse all activities without
   logging in first.
