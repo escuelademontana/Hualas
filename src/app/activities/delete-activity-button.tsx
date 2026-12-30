@@ -18,6 +18,7 @@ export default function DeleteActivityButton({
   const router = useRouter();
   const [isDeleting, setIsDeleting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [error, setError] = useState('');
 
   if (hasParticipants) {
     return null;
@@ -25,21 +26,22 @@ export default function DeleteActivityButton({
 
   const handleDelete = async () => {
     setIsDeleting(true);
+    setError('');
     try {
       const response = await fetch(`/api/activities/${activityId}`, {
         method: 'DELETE',
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        alert(error.error || 'Error al borrar la actividad');
+        const data = await response.json();
+        setError(data.error || 'Error al borrar la actividad');
         return;
       }
 
       router.refresh();
       setShowConfirm(false);
     } catch (error) {
-      alert('Error al borrar la actividad');
+      setError('Error al borrar la actividad');
     } finally {
       setIsDeleting(false);
     }
@@ -54,6 +56,11 @@ export default function DeleteActivityButton({
             ¿Estás seguro de que deseas borrar la actividad &quot;{activityName}
             &quot;? Esta acción no se puede deshacer.
           </p>
+          {error && (
+            <p role="alert" className="mb-4 text-sm text-red-600">
+              {error}
+            </p>
+          )}
           <div className="flex gap-3 justify-end">
             <button
               onClick={() => setShowConfirm(false)}

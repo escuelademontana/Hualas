@@ -183,27 +183,28 @@ model FormResponse {
 }
 
 model Activity {
-  id                  String                       @id @default(cuid())
-  name                String
-  date                DateTime
-  endDate             DateTime
-  activityType        ActivityType                 @default(TEMPORARY)
-  frequency           ActivityFrequency            @default(ONE_TIME)
-  image               String?
-  description         String?
-  price               Int                          @default(0)
-  participants        ActivityParticipant[]
-  participantPayments ActivityParticipantPayment[]
-  media               ActivityMedia[]
-  news                News[]
-  professors          ActivityProfessor[]
-  groups              ActivityGroup[]
-  days                ActivityDay[]
-  createdAt           DateTime                     @default(now())
-  orderItems          OrderItem[]
-  accountingMovements AccountingMovement[]
-  professorInvoices   ProfessorInvoice[]
-  professorPayments   ProfessorPayment[]
+  id                   String                       @id @default(cuid())
+  name                 String
+  date                 DateTime
+  endDate              DateTime
+  activityType         ActivityType                 @default(TEMPORARY)
+  frequency            ActivityFrequency            @default(ONE_TIME)
+  image                String?
+  publicCatalogVisible Boolean                      @default(true)
+  description          String?
+  price                Int                          @default(0)
+  participants         ActivityParticipant[]
+  participantPayments  ActivityParticipantPayment[]
+  media                ActivityMedia[]
+  news                 News[]
+  professors           ActivityProfessor[]
+  groups               ActivityGroup[]
+  days                 ActivityDay[]
+  createdAt            DateTime                     @default(now())
+  orderItems           OrderItem[]
+  accountingMovements  AccountingMovement[]
+  professorInvoices    ProfessorInvoice[]
+  professorPayments    ProfessorPayment[]
 }
 
 model ActivityMedia {

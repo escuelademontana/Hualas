@@ -27,6 +27,10 @@ route, update this file in the same change.
   - Public/help page with role, activity, and payment flow guidance.
 - `/privacy-policy` -> `src/app/privacy-policy/page.tsx`
   - Privacy policy page.
+- `/public-activities` -> `src/app/public-activities/page.tsx`
+  - Public catalog shows activities enabled for public display with a cover
+    image. Administrators manage visibility in `/activities`, independently
+    of dates, through `PATCH /api/activities/[id]/catalog-visibility`.
 - `/professors/[id]` -> `src/app/professors/[id]/page.tsx`
   - Public professor profile.
 - `/transporte` -> `src/app/transporte/page.tsx`

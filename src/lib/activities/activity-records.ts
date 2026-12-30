@@ -16,11 +16,13 @@ export type ActivityBaseRecord = {
 };
 
 export type ActivityListRecord = ActivityBaseRecord & {
+  publicCatalogVisible: boolean;
   capacity: number | null;
   participantCount: number;
 };
 
 type ActivityListRow = ActivityBaseRecord & {
+  publicCatalogVisible: boolean;
   capacity: bigint | number | null;
   participantCount: bigint | number;
 };
@@ -44,6 +46,7 @@ export async function listActivitiesWithParticipantCount() {
       a."activityType",
       a."frequency",
       a."image",
+      a."publicCatalogVisible",
       a."description",
       a."price",
       a."createdAt",
@@ -65,6 +68,7 @@ export async function listActivitiesWithParticipantCount() {
       a."activityType",
       a."frequency",
       a."image",
+      a."publicCatalogVisible",
       a."description",
       a."price",
       a."createdAt"

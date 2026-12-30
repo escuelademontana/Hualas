@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import DeleteActivityButton from './delete-activity-button';
+import CatalogVisibilityButton from './catalog-visibility-button';
 import { formatAmount } from '@/lib/accounting';
 
 type ActivityItem = {
@@ -14,6 +15,8 @@ type ActivityItem = {
   price: number;
   capacity: number | null;
   participantCount: number;
+  publicCatalogVisible: boolean;
+  image: string | null;
 };
 
 interface ActivitiesTabsProps {
@@ -74,6 +77,11 @@ function ActivitiesList({ activities }: { activities: ActivityItem[] }) {
               activityId={activity.id}
               activityName={activity.name}
               hasParticipants={activity.participantCount > 0}
+            />
+            <CatalogVisibilityButton
+              activityId={activity.id}
+              visible={activity.publicCatalogVisible}
+              hasCover={Boolean(activity.image?.trim())}
             />
           </div>
         </li>
