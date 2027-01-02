@@ -118,7 +118,9 @@ export async function dispatch(input: DispatchInput): Promise<void> {
         }
       );
       const revokedIds = mobileResults
-        .filter((result) => shouldRevokeMobileToken(result.status, result.reason))
+        .filter((result) =>
+          shouldRevokeMobileToken(result.status, result.reason)
+        )
         .map((result) => result.deviceId);
       if (revokedIds.length > 0) {
         await prisma.mobileDeviceToken.updateMany({

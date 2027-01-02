@@ -16,12 +16,12 @@ const options: Array<{
   {
     value: 'MERCADO_PAGO',
     label: 'Mercado Pago',
-    description: 'Pago online con tarjeta, saldo o transferencia desde MP.',
+    description: 'Pagá con tarjeta, saldo o transferencia desde Mercado Pago.',
   },
   {
     value: 'MANUAL_TRANSFER',
     label: 'Transferencia manual',
-    description: 'Subís el comprobante y el pago queda pendiente de revisión.',
+    description: 'Transferí y subí el comprobante. El club revisará el pago.',
   },
 ];
 
@@ -35,10 +35,10 @@ export default function PaymentMethodSelector({
       <div>
         <h3 className="text-base font-semibold">Método de pago</h3>
         <p className="text-sm text-muted-foreground">
-          Elegí cómo querés completar la inscripción.
+          Elegí cómo querés pagar.
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
         {options.map((option) => {
           const active = option.value === value;
           return (
@@ -46,16 +46,24 @@ export default function PaymentMethodSelector({
               key={option.value}
               type="button"
               disabled={disabled}
+              aria-pressed={active}
               onClick={() => onChange(option.value)}
-              className={`rounded-xl border p-4 text-left transition-colors ${
+              className={`min-w-0 rounded-xl border p-4 text-left transition-colors ${
                 active
                   ? 'border-primary bg-primary/5 shadow-sm'
                   : 'border-border bg-background hover:bg-muted/40'
               } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 break-words font-medium">
-                  {option.label}
+                <span className="font-medium">
+                  {option.value === 'MERCADO_PAGO' ? (
+                    <>
+                      <span className="block whitespace-nowrap">Mercado</span>
+                      <span className="block whitespace-nowrap">Pago</span>
+                    </>
+                  ) : (
+                    <span className="whitespace-nowrap">{option.label}</span>
+                  )}
                 </span>
                 <span
                   className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${

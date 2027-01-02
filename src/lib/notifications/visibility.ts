@@ -1,4 +1,8 @@
 import type { Notification, NotificationType, Role } from '@prisma/client';
+import {
+  hideFamilyActivitiesForRole,
+  isFamilyActivityPage,
+} from '../family-activity-visibility';
 
 export type NotificationVisibilityInput = Pick<Notification, 'type' | 'url'>;
 
@@ -46,6 +50,12 @@ export function isNotificationVisibleForActiveRole(
   notification: NotificationVisibilityInput,
   activeRole: Role | null | undefined
 ): boolean {
+  if (
+    hideFamilyActivitiesForRole(activeRole) &&
+    notification.url &&
+    isFamilyActivityPage(notification.url.split(/[?#]/, 1)[0])
+  )
+    return false;
   const requiredRoles = getNotificationRequiredActiveRoles(notification);
   if (!requiredRoles) return true;
   if (!activeRole) return false;

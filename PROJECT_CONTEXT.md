@@ -40,6 +40,10 @@ The application helps club operators manage:
 
 ## Important Commands
 
+The project pins pnpm 8.15.4 and uses a v6 lockfile. The `bcrypt` package
+alias resolves to `bcryptjs` to avoid platform-specific native binaries while
+preserving bcrypt password hashes.
+
 ```bash
 pnpm install
 pnpm prisma:generate
@@ -65,7 +69,8 @@ Important models:
 - Summer transport uses `TransportWeek`, `TransportServiceDay`,
   `TransportGroupDestination`, `TransportReservation`,
   `TransportReservationLeg`, `TransportPayment`, `TransportPaymentPart`, and
-  `TransportAdminGrant`. Reservations reuse existing `User` and `Child` IDs.
+  `TransportAdminGrant`, plus `TransportAraucanaConfig` for the encrypted
+  webhook signing secret. Reservations reuse existing `User` and `Child` IDs.
   Transport admin grants record who granted or revoked the permission without
   assigning the global `ADMIN` role.
 - `Child`: child profile linked to a `User`.
@@ -78,6 +83,26 @@ Important models:
 - `ActivityGroup`: group definitions within an activity.
 - `ActivityGroupProfessor`: professor assignments for groups.
 - `ActivityGroupMember`: participant membership in an activity group.
+- `ActivityEnrollmentRoster`: imported enrollment roster awaiting family
+  linking. Each row identifies one child by activity and document number.
+  Adult email and name are stored when the source matches the child. A shared
+  family match key groups possible siblings for review using the adult email,
+  adult name, and child surname. It does not merge accounts or profiles.
+  Roster rows do not record payments or create active enrollments.
+  Verified family linking creates or reuses a child profile and an active
+  group membership. Reported package and amount are retained for
+  reconciliation and do not constitute a confirmed payment.
+- Transport registration alone does not generate club social-fee debts.
+  Checkout considers active club activities and explicit social-fee membership;
+  summer-only participants have the fee included in their package.
+- Family web activity screens and payment/debt prompts are temporarily hidden
+  by default. Set `NEXT_PUBLIC_SHOW_FAMILY_ACTIVITIES=true` and rebuild to
+  restore them. Staff profiles retain activity and accounting access. Transport
+  bookings and their payments remain available.
+- Mercado Pago approved-payment webhooks record social-fee allocations by
+  participant and period and retain them with the accounting payment. Charged
+  social fees are distinguished from fees included in an activity package.
+  Processing failures return a retryable response and are logged.
 - `ActivityDay`: scheduled day for an activity with location, description, and schedule.
 - `ActivityDayAttendance`: per-day confirmation record for registered participants.
 - `ActivityParticipantReport`: per-day participant notes/reports.
@@ -129,8 +154,10 @@ Database integrity notes:
 - Public users can see the home/contact pages, the public activity catalog at
   `/public-activities`, and auth pages.
 - The home page's "Agenda del club / Próximas actividades" header links to the
-  public activity catalog so visitors can browse all activities without
-  logging in first.
+  public activity catalog so visitors can browse activities with a cover image
+  without logging in first. Activities without a cover image are omitted from
+  `/public-activities`; the separate `/activities/join` registration chooser
+  continues to list all activities.
 - The public catalog routes visitors to `/activities/join` as the no-ID join
   entrypoint; that page then lets them choose a specific activity to continue
   with the ID-specific inscription flow.
@@ -140,6 +167,10 @@ Database integrity notes:
   opens and supports page turns from the arrow buttons, keyboard arrows, and
   clicks on the right or left half of the visible page.
 - Logged-in users can access profile, chat, notifications, children/family data, activity checkout, payments, pickup notices, and personal registration flows.
+- The web entry prompt offers a browser shortcut to visitors outside standalone
+  mode. It uses the browser installation prompt when available and otherwise
+  shows instructions. Dismissing it suppresses it for seven days. The
+  `/android` page also provides shortcut instructions without an APK download.
 - The member profile stores nationality from the searchable country picker in
   `src/components/country-combobox.tsx`, including a country flag. Marital
   status is limited to Soltera/o, Casada/o, Divorciada/o, and Viuda/o.
@@ -194,22 +225,26 @@ Database integrity notes:
   cycle group is suggested from the date; a different choice requires an extra
   confirmation and is recorded as a manual assignment. Booking is a three-step
   flow: choose participating children, select travel from per-day cards, and
-  review the family reservation before confirming. The three progress buttons navigate among steps. Tapping a day card reserves
-  it for all participating children. Each child row has a reserve toggle and
-  a compact button that cycles through ida y vuelta, solo ida, and solo vuelta.
-  A whole-week shortcut is also available. One clock-marked note states the
-  19:00 previous-day booking cutoff. The fare is
-  fixed at $8,000 per child per day, regardless of direction, or $25,000 per
-  child for all four service days as one weekly payment. The weekly fare is
-  never presented or collected as daily installments; daily and full-week
-  bookings are collected separately for each child in a family account.
-  The booking screen shows only the destination for each participating child's
-  assigned group behind the day information control and links the meeting point
-  to the Eco Taxi pin at Plaza San Martín. The final review shows adult contact
-  details and each child's name/group. The child form uses a compact “Editar”
-  button. The header says “🚌 Transporte” and has a bordered fare card for
-  $8,000 per day and $25,000 per full week. Day cards show weekday, full date,
-  9:00 departure, and 13:45 return without repeating the daily price. The add-child form stays closed
+  review the family reservation before confirming. The three progress buttons
+  navigate among steps. Each day card can reserve the day for everyone; each
+  selected child has one row with a reserve toggle and a button that cycles
+  between ida y vuelta, solo ida, and solo vuelta. A whole-week shortcut is
+  also available. One clock-marked note gives the 19:00 previous-day cutoff.
+  The fare is
+  fixed at $8,000 per child per day,
+  regardless of direction, or $25,000 per child for all four service days as
+  one weekly payment. The weekly fare is never presented or collected as daily
+  installments; daily and full-week bookings are collected separately for each
+  child in a family account.
+  The booking screen shows only the destination for each
+  participating child's assigned group behind the day information control and
+  links the meeting point to the Eco Taxi pin at Plaza San Martín. The family
+  summary keeps each child's name/group visible, with edits opened only from
+  “Editar”. Adult contact details appear at final review and are not required
+  to browse days. The header shows “🚌 Transporte” and a bordered fare card for
+  $8,000 per day and $25,000 per full week. Day cards show the weekday, full
+  date, 9:00 departure, and 13:45 return without repeating the price. The
+  add-child form stays closed
   until a family opens it with the “Agregar hija/o” button and closes after a
   successful save.
   `/transporte/mis-reservas` groups fares by day or full week, does not expose
@@ -269,6 +304,17 @@ Database integrity notes:
   logged in `DbAuditLog`. `TransportAdminGrant` stores its four separate
   capability flags; historical grants keep their prior full access during the
   additive migration.
+  The active ADMIN-only “Araucana” tab integrates the official agency widget
+  and trip API. It creates or recovers a trip with a stable Hualas service-day
+  reference, updates its passenger count and route, and closes the trip only
+  when staff request those actions. Passenger names and documents are uploaded
+  separately after the roster is previewed and an admin confirms the transfer.
+  The signed webhook records event metadata in `DbAuditLog` without passenger
+  documents. `ARAUCANA_TOKEN` is a server-only environment variable; the
+  one-time webhook secret is encrypted in `TransportAraucanaConfig`. The widget
+  session URL is short-lived and generated on demand by the server.
+  Production now has `20261217120000_transport_araucana_integration` applied;
+  the Araucana token is configured as a Vercel Production Secret.
 - Mobile bearer login and session validation also reject
   `TRANSPORT_ONLY` accounts.
 - Cookie-authenticated API mutations require a same-origin `Origin` header.
@@ -309,6 +355,12 @@ Database integrity notes:
 - Activity checkout uses Mercado Pago.
 - Activity checkout also supports manual transfer proof flows for review, but
   pending manual transfers do not create active activity access.
+- In member-facing pages, transfers submitted for review are called payments.
+  In accounting and treasury screens, these same records are incoming transfer
+  claims; only approved transfers are labeled as club collections/income.
+  Club outflows such as professor honoraria and materials remain payments or
+  expenses. Use treasury perspective consistently in accounting labels, report
+  sources, categories, summaries, and exports.
 - The activity cart quotes pending monthly payments for active `ANNUAL`
   activity participants in the current month, alongside pending social fee
   lines. The yellow member notices on home and `/my-activities` link to the
@@ -320,14 +372,15 @@ Database integrity notes:
   `ActivityParticipant` records through the shared transactional finalization
   helper in `src/lib/services/activity-enrollment-finalization.ts`.
 - Manual payment rejection cancels the linked order and order items.
-- The `/accounting/manual-payments` review dashboard updates approved or rejected items from the successful API response without a full page refresh. Under the pending filter, reviewed payments leave the list and the visible count updates immediately; other status filters keep the item with its new status.
+- The `/accounting/manual-payments` route is labeled “Transferencias informadas por socios” in accounting. It reviews incoming transfer proofs; approval records the cobro as income, while pending proofs remain outside income totals. The review dashboard updates approved or rejected transfers from the successful API response without a full page refresh. Under the pending filter, reviewed transfers leave the list and the visible count updates immediately; other status filters keep the item with its new status.
 - “Ver” on an approved manual transfer or Mercado Pago income in the `/accounting` dashboard opens `/accounting/income/[paymentId]`, which shows the exact transaction, payer, amount, date, and charged concepts. Manual transfers reuse the zoomable proof and audit detail.
-- The `/accounting` summary cards link to month-filtered detail in `/accounting/reports`: income, expense, net balance, approved manual transfers, Mercado Pago, and additional income. The report accepts initial `from`, `to`, `type`, and `source` query filters, and its summary, category/cashbox totals, chart, export, and detail table follow those filters. The pending-manual card opens the pending review list.
+- The `/accounting` summary cards link to month-filtered detail in `/accounting/reports`: income, expense, net balance, approved transfer collections, Mercado Pago collections, and additional income. The report accepts initial `from`, `to`, `type`, and `source` query filters, and its summary, category/cashbox totals, chart, export, and detail table follow those filters. The pending-transfer card opens the transfer review list. Accountants see income sources as collections; member payment wording stays in member-facing pages.
 - Manual payment proof images on `/accounting/manual-payments` open in an accessible overlay with zoom controls; the consolidated `/accounting` recent entries table leaves proof viewing to the manual-payment review screen.
 - Manual payment approval uses the unextended Prisma client and writes its order, payment, and enrollment audit rows through the same transaction. This avoids a second connection while production Supavisor runs with `connection_limit=1`.
 - Capacity must be re-checked inside the enrollment finalization transaction
   before registering a participant.
 - Activity registration may be for the logged-in user or one of their children.
+- Escuela de Montaña Verano offers fixed 2027 packages: one day ($100,000), one week ($250,000), two consecutive weeks ($420,000), one calendar month ($650,000), one full month plus two selected weeks in the other month ($900,000), or January and February ($1,000,000). The package picker selects the matching regular class days and excludes camp days. Each child can select their own package in the same family cart; server quote and checkout recalculate package prices. Prices include social fees, and approving the package marks its covered January/February social-fee periods as paid without adding another fee. A 10% family discount applies to package amounts when at least two children enroll. Package and date rules live in `src/lib/summer-mountain-packages.ts`; the join selector is `src/app/activities/join/[id]/summer-package-picker.tsx`.
 - Mercado Pago return and notification URLs come from canonical configured
   origins (`APP_BASE_URL`, `MP_RETURN_URL_BASE`, `MP_NOTIFICATION_URL`) rather
   than request `Host` headers.

@@ -1,5 +1,7 @@
 import { transportRegistrationEnabled } from '@/lib/transport/access';
 import TransportBooking from './transport-booking';
+import Link from 'next/link';
+import { showFamilyActivities } from '@/lib/family-activity-visibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,5 +20,24 @@ export default function TransportPage() {
       </section>
     );
   }
-  return <TransportBooking />;
+  return (
+    <>
+      {showFamilyActivities && (
+        <div className="mx-auto max-w-5xl px-4 pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <p className="text-sm">
+              ¿Ya inscribiste a tu familia en Escuela de Montaña?
+            </p>
+            <Link
+              href="/escuela-de-montana/vincular"
+              className="rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary"
+            >
+              Vincular inscripción
+            </Link>
+          </div>
+        </div>
+      )}
+      <TransportBooking />
+    </>
+  );
 }

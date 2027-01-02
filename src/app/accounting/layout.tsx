@@ -37,8 +37,8 @@ export default async function AccountingLayout({
             Gestión financiera del club
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Registra movimientos manuales, revisa pagos de Mercado Pago y
-            transferencias bancarias, y genera reportes del período.
+            Registra ingresos y egresos, revisa cobros de socios por
+            transferencia o Mercado Pago, y genera reportes del período.
           </p>
         </div>
 

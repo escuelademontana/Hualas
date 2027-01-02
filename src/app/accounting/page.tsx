@@ -274,9 +274,11 @@ export default async function AccountingDashboardPage({
       date: paymentDate,
       origin: 'MANUAL_PAYMENT',
       type: 'INCOME',
-      category: 'Pagos manuales',
+      category: 'Transferencias recibidas',
       description:
-        payment.payerName ?? payment.order.responsibleName ?? 'Pago manual',
+        payment.payerName ??
+        payment.order.responsibleName ??
+        'Cobro por transferencia',
       amount: getAccountingManualPaymentAmount(payment),
       receiptLabel: payment.receiptUrl ? 'Ver' : null,
       receiptHref: payment.receiptUrl
@@ -378,7 +380,7 @@ export default async function AccountingDashboardPage({
           {
             label: 'Ingresos del mes',
             value: formatAmount(totalIncome),
-            helper: 'Incluye pagos, cuotas y otros ingresos registrados',
+            helper: 'Incluye cobros, cuotas y otros ingresos registrados',
             href: monthReportHref({ type: 'INCOME' }),
           },
           {
@@ -396,15 +398,15 @@ export default async function AccountingDashboardPage({
             href: monthReportHref(),
           },
           {
-            label: 'Pagos manuales verificados',
+            label: 'Cobros por transferencia aprobados',
             value: formatAmount(manualIncome),
-            helper: 'Transferencias aprobadas del mes',
+            helper: 'Ingresos confirmados del mes',
             href: monthReportHref({ source: 'manualPayments' }),
           },
           {
-            label: 'Cobrado por MP',
+            label: 'Cobros por Mercado Pago',
             value: formatAmount(totalMp),
-            helper: 'Pagos aprobados del mes',
+            helper: 'Ingresos confirmados del mes',
             href: monthReportHref({ source: 'mpPayments' }),
           },
           {
@@ -414,9 +416,9 @@ export default async function AccountingDashboardPage({
             href: monthReportHref({ source: 'additionalIncome' }),
           },
           {
-            label: 'Manuales pendientes',
+            label: 'Transferencias por revisar',
             value: String(pendingManualPaymentsCount),
-            helper: 'Transferencias esperando revisión',
+            helper: 'Comprobantes informados por socios',
             href: '/accounting/manual-payments?status=PENDING',
           },
         ].map((card) => (
@@ -479,8 +481,8 @@ export default async function AccountingDashboardPage({
                 Movimientos
               </h2>
               <p className="text-sm text-muted-foreground">
-                Movimientos manuales, pagos manuales, pagos MP y facturas de
-                profesores transferidas en una sola vista.
+                Movimientos manuales, cobros por transferencia y Mercado Pago, y
+                pagos de profesores en una sola vista.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -494,7 +496,7 @@ export default async function AccountingDashboardPage({
                   href="/accounting/manual-payments?status=PENDING"
                   prefetch={true}
                 >
-                  Revisar pagos manuales
+                  Revisar transferencias
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
@@ -539,9 +541,9 @@ export default async function AccountingDashboardPage({
                         {entry.origin === 'MOVEMENT'
                           ? 'Movimiento manual'
                           : entry.origin === 'MANUAL_PAYMENT'
-                            ? 'Pago manual'
+                            ? 'Cobro por transferencia'
                             : entry.origin === 'MP_PAYMENT'
-                              ? 'Mercado Pago'
+                              ? 'Cobro Mercado Pago'
                               : entry.origin === 'OTHER_INCOME'
                                 ? entry.category
                                 : 'Factura profesor'}

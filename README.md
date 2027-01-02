@@ -4,7 +4,11 @@ Full-stack application for Club Hualas built with Next.js 14, Prisma and Postgre
 
 ## Development
 
-1. Copy `.env.example` to `.env` and set the values (database connection, NextAuth secret, canonical `APP_BASE_URL`, Google OAuth client credentials if using Google sign-in, Mercadopago token, Pinata JWT for IPFS uploads, `BLOB_READ_WRITE_TOKEN` for private file uploads, and the `RESEND_*` variables for notification email delivery). Keep `TRANSPORT_REGISTRATION_ENABLED=false` until database security checks and route isolation tests pass in staging.
+Use pnpm 8.15.4 as pinned in `package.json`. The `bcrypt` dependency is an
+alias for the pure JavaScript `bcryptjs` implementation, which reads and
+writes compatible bcrypt hashes without a native build step.
+
+1. Copy `.env.example` to `.env` and set the values (database connection, NextAuth secret, canonical `APP_BASE_URL`, Google OAuth client credentials if using Google sign-in, Mercadopago token, Araucana agency token if enabled, Pinata JWT for IPFS uploads, `BLOB_READ_WRITE_TOKEN` for private file uploads, and the `RESEND_*` variables for notification email delivery). Keep `TRANSPORT_REGISTRATION_ENABLED=false` until database security checks and route isolation tests pass in staging.
 2. Install dependencies with `pnpm install`.
 3. Generate the Prisma client: `pnpm prisma:generate`.
 4. Start the dev server: `pnpm dev`.
@@ -47,6 +51,7 @@ the exact command and reason in the final response.
 - Make sure `DATABASE_URL` points to the target database when running migrations.
 - Configure `BLOB_READ_WRITE_TOKEN` in Vercel for private Blob uploads such as profile photos, receipts, activity media, news media, and professor invoices.
 - Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `RESEND_FROM_NAME` in Vercel to deliver the existing in-app notifications by email. The sender domain must be verified in Resend before production delivery.
+- Configure `ARAUCANA_TOKEN` only in the server environment (`.env.local` for local work and Vercel Production for the live panel). Never put the agency token in browser code or commit it. After applying `20261217120000_transport_araucana_integration`, an active ADMIN can register the Araucana webhook in `/transporte/admin`; Hualas stores its one-time signing secret encrypted using `NEXTAUTH_SECRET`.
 - File uploads are validated server-side by magic bytes before private Blob writes; spoofed image/SVG content is rejected even if the browser reports an image MIME type.
 - If a deployment is already serving an older schema, run `pnpm db:migrate:deploy` once against that database and redeploy.
 

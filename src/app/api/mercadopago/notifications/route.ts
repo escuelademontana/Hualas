@@ -27,6 +27,7 @@ import {
   notifyActivityCapacityFull,
 } from '@/lib/notifications/notification-service';
 import { finalizePaidActivityEnrollment } from '@/lib/services/activity-enrollment-finalization';
+import { normalizeMercadoPagoMetadata } from '@/lib/mercadopago-metadata';
 
 export async function POST(req: NextRequest) {
   const url = new URL(req.url);
@@ -78,7 +79,11 @@ export async function POST(req: NextRequest) {
 
   const { accessToken } = getMercadoPagoCredentials();
   if (!accessToken) {
-    return NextResponse.json({ received: true });
+    console.error('[mercadopago] Missing access token', { paymentId: id });
+    return NextResponse.json(
+      { error: 'Payment processing unavailable' },
+      { status: 503 }
+    );
   }
 
   const client = new MercadoPagoConfig({
@@ -92,7 +97,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    const references = parseMercadoPagoReferences(payment.external_reference);
+    const metadata = normalizeMercadoPagoMetadata(payment.metadata);
+    const references = parseMercadoPagoReferences(
+      payment.external_reference,
+      metadata.refs
+    );
 
     for (const reference of references) {
       const { activityId, userId, childId, groupId, activityDayId } = reference;
@@ -118,6 +127,8 @@ export async function POST(req: NextRequest) {
         childId: participantChildId,
         groupId,
         activityDayId,
+        activityDayIds: reference.activityDayIds,
+        amount: reference.amount,
         paymentReference: payment.id?.toString() ?? id.toString(),
         paidAt: date,
         receipt,
@@ -153,19 +164,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const socialFeeAmount = Number(payment.metadata?.socialFeeAmount ?? 0);
+    const socialFeeAmount = Number(metadata.socialFeeAmount ?? 0);
     const activityMonthlyPaymentLines = parseActivityMonthlyPaymentLines(
-      payment.metadata?.activityMonthlyPaymentLines
+      metadata.activityMonthlyPaymentLines
     );
     const socialFeePaymentLines = parseSocialFeePaymentLines(
-      payment.metadata?.socialFeePaymentLines
+      metadata.socialFeePaymentLines
     );
     const participants = parseSocialFeeParticipants(
-      payment.metadata?.socialFeeParticipants
+      metadata.socialFeeParticipants
     );
-    const legacyShouldChargeSocialFee = Boolean(
-      payment.metadata?.shouldChargeSocialFee
-    );
+    const legacyShouldChargeSocialFee =
+      metadata.shouldChargeSocialFee === true ||
+      metadata.shouldChargeSocialFee === 'true';
 
     const participantsToRegister: SocialFeeParticipant[] =
       participants.length > 0
@@ -228,21 +239,42 @@ export async function POST(req: NextRequest) {
     const settlement = await syncMercadoPagoApprovedPayment({
       payment,
       references,
-      userId: references[0]?.userId ?? String(payment.metadata?.userId ?? ''),
+      userId: references[0]?.userId ?? String(metadata.userId ?? ''),
       socialFeeAmount,
       socialFeeParticipantCount:
         socialFeePaymentLines.length || participantsToRegister.length,
       activityMonthlyPaymentLines,
-      familyDiscountAmount: Number(payment.metadata?.familyDiscountAmount ?? 0),
+      socialFeePaymentLines,
+      chargedSocialFeePaymentLines:
+        metadata.chargedSocialFeePaymentLines == null
+          ? undefined
+          : parseSocialFeePaymentLines(metadata.chargedSocialFeePaymentLines),
+      familyDiscountAmount: Number(metadata.familyDiscountAmount ?? 0),
     });
 
+    if (!settlement && payment.external_reference.startsWith('cart|')) {
+      throw new Error(
+        'Approved cart payment could not be recorded in accounting'
+      );
+    }
+
     if (settlement?.created) {
-      await notifyOrderPaymentApproved(settlement.paymentId);
+      await notifyOrderPaymentApproved(settlement.paymentId).catch((error) => {
+        console.error('[mercadopago] Payment notification failed', {
+          paymentId: id,
+          error,
+        });
+      });
     }
-  } catch (error: any) {
-    if (error?.status !== 404) {
-      throw error;
-    }
+  } catch (error) {
+    console.error('[mercadopago] Payment processing failed', {
+      paymentId: id,
+      error,
+    });
+    return NextResponse.json(
+      { error: 'Payment processing failed' },
+      { status: 503 }
+    );
   }
 
   return NextResponse.json({ received: true });

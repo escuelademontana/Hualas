@@ -63,6 +63,11 @@ export type ManualPaymentRawData = {
     groupId?: string;
     activityDayId?: string;
     activityDayLabel?: string;
+    activityDayIds?: string[];
+    packageType?: string;
+    packageMonth?: number;
+    packageWeekStarts?: string[];
+    packageLabel?: string;
   }>;
   reviews?: ManualPaymentReviewEntry[];
 };
@@ -168,6 +173,36 @@ export function getManualPaymentRawData(
               .activityDayLabel === 'string'
               ? (entry as { activityDayLabel: string }).activityDayLabel
               : undefined;
+          const activityDayIds = Array.isArray(
+            (entry as { activityDayIds?: unknown }).activityDayIds
+          )
+            ? (entry as { activityDayIds: unknown[] }).activityDayIds.filter(
+                (value): value is string => typeof value === 'string'
+              )
+            : undefined;
+          const packageType =
+            typeof (entry as { packageType?: unknown }).packageType === 'string'
+              ? (entry as { packageType: string }).packageType
+              : undefined;
+          const packageMonth =
+            typeof (entry as { packageMonth?: unknown }).packageMonth ===
+            'number'
+              ? (entry as { packageMonth: number }).packageMonth
+              : undefined;
+          const packageWeekStarts = Array.isArray(
+            (entry as { packageWeekStarts?: unknown }).packageWeekStarts
+          )
+            ? (
+                entry as { packageWeekStarts: unknown[] }
+              ).packageWeekStarts.filter(
+                (value): value is string => typeof value === 'string'
+              )
+            : undefined;
+          const packageLabel =
+            typeof (entry as { packageLabel?: unknown }).packageLabel ===
+            'string'
+              ? (entry as { packageLabel: string }).packageLabel
+              : undefined;
           return {
             activityId,
             target,
@@ -175,6 +210,11 @@ export function getManualPaymentRawData(
             groupId,
             activityDayId,
             activityDayLabel,
+            activityDayIds,
+            packageType,
+            packageMonth,
+            packageWeekStarts,
+            packageLabel,
           };
         })
         .filter(
@@ -187,6 +227,11 @@ export function getManualPaymentRawData(
             groupId: string | undefined;
             activityDayId: string | undefined;
             activityDayLabel: string | undefined;
+            activityDayIds: string[] | undefined;
+            packageType: string | undefined;
+            packageMonth: number | undefined;
+            packageWeekStarts: string[] | undefined;
+            packageLabel: string | undefined;
           } => Boolean(entry)
         )
     : undefined;
@@ -442,6 +487,11 @@ export function createManualPaymentRawData(input: {
     groupId?: string;
     activityDayId?: string;
     activityDayLabel?: string;
+    activityDayIds?: string[];
+    packageType?: string;
+    packageMonth?: number;
+    packageWeekStarts?: string[];
+    packageLabel?: string;
   }>;
 }) {
   return {

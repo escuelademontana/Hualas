@@ -13,6 +13,7 @@ const ALWAYS_REDACTED_KEYS = new Set([
   'token',
   'tokenHash',
   'webhookSecret',
+  'webhookSecretCiphertext',
 ]);
 
 const HEALTH_AND_PII_KEYS = new Set([

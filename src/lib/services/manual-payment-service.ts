@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { del, put } from '@vercel/blob';
-import { ActivityType, BillableConceptCode, PaymentStatus, Prisma } from '@prisma/client';
+import {
+  ActivityType,
+  BillableConceptCode,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client';
 import { basePrisma, prisma } from '@/lib/prisma';
 import { registerActivityParticipantPayment } from '@/lib/activity-payments';
 import { getActivityParticipantKey } from '@/lib/activity-participants';
@@ -20,6 +25,10 @@ import {
 import type { CartQuote } from '@/lib/cart-checkout';
 import { buildManualPaymentReceiptUrl } from '@/lib/blob-urls';
 import { buildAccountingSimilarityCondition } from '@/lib/accounting-search';
+import {
+  isSummerMountainPackage,
+  SUMMER_MOUNTAIN_PACKAGES,
+} from '@/lib/summer-mountain-packages';
 import {
   notifyManualPaymentApproved,
   notifyManualPaymentRejected,
@@ -532,7 +541,9 @@ export async function createManualPaymentCheckout(input: {
               memberId: isChildTarget ? null : input.user.id,
               activityId: item.id,
               billableConceptId: activityFeeConceptId,
-              description: item.name,
+              description: source?.packageLabel
+                ? `${item.name} · ${source.targetLabel ?? 'Participante'} · ${source.packageLabel}`
+                : item.name,
               quantity: 1,
               unitPrice: item.amount,
               total: item.amount,
@@ -874,6 +885,10 @@ export async function approveManualPayment({
               childId,
               groupId: item.groupId,
               activityDayId: item.activityDayId,
+              activityDayIds: item.activityDayIds,
+              amount: isSummerMountainPackage(item.packageType)
+                ? SUMMER_MOUNTAIN_PACKAGES[item.packageType].amount
+                : undefined,
               paymentReference: approvedPayment.id,
               paidAt: approvedPayment.paidAt ?? now,
               receipt: approvedPayment.id,

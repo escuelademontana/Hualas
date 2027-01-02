@@ -5,6 +5,7 @@ import {
   buildCartQuote,
   buildCartQuoteErrorResponse,
 } from '@/lib/cart-checkout';
+import type { SummerMountainPackage } from '@/lib/summer-mountain-packages';
 
 type CartItem = {
   activityId: string;
@@ -13,6 +14,11 @@ type CartItem = {
   groupId?: string;
   activityDayId?: string;
   activityDayLabel?: string;
+  activityDayIds?: string[];
+  packageType?: SummerMountainPackage;
+  packageMonth?: number;
+  packageWeekStarts?: string[];
+  packageLabel?: string;
 };
 
 export async function POST(req: Request) {

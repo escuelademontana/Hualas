@@ -21,6 +21,7 @@ import {
 } from '@/lib/participant-profile-check';
 import { prisma } from '@/lib/prisma';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import type { SummerMountainPackage } from '@/lib/summer-mountain-packages';
 
 type CartItem = {
   activityId: string;
@@ -29,6 +30,11 @@ type CartItem = {
   groupId?: string;
   activityDayId?: string;
   activityDayLabel?: string;
+  activityDayIds?: string[];
+  packageType?: SummerMountainPackage;
+  packageMonth?: number;
+  packageWeekStarts?: string[];
+  packageLabel?: string;
 };
 
 function isManualPaymentMethod(value: unknown) {
@@ -269,13 +275,13 @@ export async function POST(req: Request) {
     (item) =>
       `${item.activityId}:${userId}:${
         item.target && item.target !== 'self' ? item.target : ''
-      }:${item.groupId ?? ''}:${item.activityDayId ?? ''}`
+      }:${item.groupId ?? ''}:${item.activityDayId ?? ''}:${(item.activityDayIds ?? []).join('~')}:${item.packageType ?? ''}:${encodeURIComponent(item.targetLabel ?? '')}:${encodeURIComponent(item.packageLabel ?? '')}`
   );
 
   const result = await new Preference(client).create({
     body: {
       items: toMercadoPagoItems(quote),
-      external_reference: `cart|${refs.join(',')}`,
+      external_reference: `cart|${userId}`,
       back_urls: { success: base, failure: base, pending: base },
       auto_return: checkoutSettings.autoReturn,
       binary_mode: checkoutSettings.binaryMode,
@@ -292,6 +298,14 @@ export async function POST(req: Request) {
         ),
         socialFeeParticipants: JSON.stringify(quote.socialFeeParticipants),
         socialFeePaymentLines: JSON.stringify(quote.socialFeePaymentLines),
+        chargedSocialFeePaymentLines: JSON.stringify(
+          quote.socialFeeLines.map((line) => ({
+            ...line.participant,
+            month: line.periodMonth,
+            year: line.periodYear,
+            amount: line.amount,
+          }))
+        ),
       },
     },
   });

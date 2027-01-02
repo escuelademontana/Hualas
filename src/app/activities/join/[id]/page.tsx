@@ -6,6 +6,8 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import JoinEnrollmentPanel from './join-enrollment-panel';
 import { formatAmount } from '@/lib/accounting';
+import { isSummerMountainActivity } from '@/lib/summer-mountain-packages';
+import SummerMountainPrices from '@/components/activities/summer-mountain-prices';
 
 interface ActivityJoinPageProps {
   params: { id: string };
@@ -70,6 +72,7 @@ export default async function ActivityJoinPage({
             id: true,
             date: true,
             schedule: true,
+            description: true,
             activityGroupId: true,
             sportIcon: true,
           },
@@ -188,7 +191,9 @@ export default async function ActivityJoinPage({
                 Precio
               </p>
               <p className="font-heading text-lg font-semibold">
-                {formatAmount(activityData.price)}
+                {isSummerMountainActivity(activityData.name)
+                  ? 'Según período'
+                  : formatAmount(activityData.price)}
               </p>
             </div>
 
@@ -226,6 +231,18 @@ export default async function ActivityJoinPage({
           </div>
         </section>
 
+        {isSummerMountainActivity(activityData.name) && (
+          <>
+            <SummerMountainPrices />
+            <Link
+              href="/escuela-de-montana/vincular"
+              className="inline-flex rounded-lg border border-primary px-4 py-2 font-medium text-primary"
+            >
+              Ya estoy inscripto/a
+            </Link>
+          </>
+        )}
+
         <JoinEnrollmentPanel
           activity={{
             id: activityData.id,
@@ -241,6 +258,7 @@ export default async function ActivityJoinPage({
             id: day.id,
             date: day.date.toISOString(),
             schedule: day.schedule,
+            description: day.description,
             activityGroupId: day.activityGroupId,
             sportIcon: day.sportIcon ?? null,
           }))}

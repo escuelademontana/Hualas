@@ -124,7 +124,7 @@ describe('merge accounting income sources', () => {
         amount: 10000,
       },
       {
-        category: 'Pagos de actividades',
+        category: 'Cobros de actividades',
         cashboxId: 'activity-trekking',
         cashboxName: 'Trekking',
         amount: 20000,

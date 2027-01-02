@@ -36,7 +36,7 @@ export default async function AccountingIncomeDetailPage({
             Detalle del ingreso
           </h2>
           <p className="text-sm text-muted-foreground">
-            Transferencia manual aprobada
+            Cobro por transferencia aprobado
           </p>
         </header>
         <ManualPaymentDetail
@@ -105,7 +105,7 @@ export default async function AccountingIncomeDetailPage({
           Detalle del ingreso
         </h2>
         <p className="text-sm text-muted-foreground">
-          Pago aprobado por Mercado Pago
+          Cobro recibido por Mercado Pago aprobado
         </p>
       </header>
 

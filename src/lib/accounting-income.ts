@@ -90,15 +90,21 @@ function toPaymentAmount(payment: AccountingIncomePaymentRow) {
 function paymentSource(provider: AccountingIncomeProvider) {
   switch (provider) {
     case 'MANUAL_TRANSFER':
-      return { source: 'Pago manual', category: 'Pagos manuales' };
+      return {
+        source: 'Cobro por transferencia',
+        category: 'Transferencias recibidas',
+      };
     case 'MERCADO_PAGO':
-      return { source: 'Mercado Pago', category: 'Mercado Pago' };
+      return {
+        source: 'Cobro Mercado Pago',
+        category: 'Cobros de Mercado Pago',
+      };
     case 'CASH':
-      return { source: 'Pago en efectivo', category: 'Efectivo' };
+      return { source: 'Cobro en efectivo', category: 'Efectivo' };
     case 'OTHER':
-      return { source: 'Otro medio de pago', category: 'Otros ingresos' };
+      return { source: 'Otro medio de cobro', category: 'Otros ingresos' };
     default:
-      return { source: 'Pago registrado', category: 'Otros ingresos' };
+      return { source: 'Cobro registrado', category: 'Otros ingresos' };
   }
 }
 
@@ -115,7 +121,7 @@ function incomeItemClassification(
 
   if (item.conceptCode === 'ACTIVITY_FEE' && item.activityId) {
     return {
-      category: 'Pagos de actividades',
+      category: 'Cobros de actividades',
       cashboxId: item.activityId,
       cashboxName: item.activityName ?? 'Actividad sin identificar',
     };
@@ -271,8 +277,8 @@ export function mergeAccountingIncomeSources({
       date,
       amount: payment.amount,
       provider: 'LEGACY',
-      source: 'Pago de actividad',
-      category: 'Pagos de actividades',
+      source: 'Cobro de actividad',
+      category: 'Cobros de actividades',
       description: `${payment.participantName} · ${payment.activityName}`,
       participantName: payment.participantName,
       activityNames: [payment.activityName],
@@ -297,8 +303,8 @@ export function mergeAccountingIncomeSources({
       date,
       amount: receipt.amount,
       provider: 'LEGACY',
-      source: 'Recibo de actividad',
-      category: 'Pagos de actividades',
+      source: 'Cobro de actividad',
+      category: 'Cobros de actividades',
       description: `${receipt.participantName} · ${receipt.activityName}`,
       participantName: receipt.participantName,
       activityNames: [receipt.activityName],

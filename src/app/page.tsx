@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import { listActivitiesWithParticipantCount } from '@/lib/activities/activity-records';
 import { formatAmount } from '@/lib/accounting';
+import { isSummerMountainActivity } from '@/lib/summer-mountain-packages';
 import { authOptions } from '@/lib/auth';
 import { buildCartQuote } from '@/lib/cart-checkout';
 import { getAccessibleChildOwnerIds } from '@/lib/family-access';
 import { prisma } from '@/lib/prisma';
+import { hideFamilyActivitiesForRole } from '@/lib/family-activity-visibility';
 import HomeActivitiesSlider, {
   type HomeActivitySlide,
 } from './home-activities-slider';
@@ -200,10 +202,13 @@ export default async function Home() {
   const activeRole = session?.user.activeRole ?? session?.user.role;
   const isMemberSession = activeRole === 'MEMBER';
   const isProfessorSession = activeRole === 'PROFESSOR';
+  const hideFamilyActivities = hideFamilyActivitiesForRole(activeRole);
 
   if (!isProfessorSession) {
     try {
-      activities = await listActivitiesWithParticipantCount();
+      activities = hideFamilyActivities
+        ? []
+        : await listActivitiesWithParticipantCount();
     } catch {
       activities = [];
     }
@@ -253,7 +258,9 @@ export default async function Home() {
             0
           )} cupos disponibles`
         : `${activity.participantCount} inscriptos`,
-      priceLabel: formatAmount(activity.price),
+      priceLabel: isSummerMountainActivity(activity.name)
+        ? 'Por mes: $650.000'
+        : formatAmount(activity.price),
       typeLabel:
         activityTypeLabels[
           activity.activityType as keyof typeof activityTypeLabels
@@ -266,7 +273,7 @@ export default async function Home() {
       ? await getMemberHomeSummary(session.user.id)
       : null;
   const pendingPaymentQuote =
-    isMemberSession && session?.user.id
+    isMemberSession && session?.user.id && !hideFamilyActivities
       ? await buildCartQuote({
           userId: session.user.id,
           items: [],
@@ -277,9 +284,8 @@ export default async function Home() {
     pendingPaymentQuote?.activityMonthlyPaymentLines.length ?? 0;
   const pendingSocialFeeCount = pendingPaymentQuote?.socialFeeLines.length ?? 0;
   const showMemberSpace = (memberHomeSummary?.activityCount ?? 0) > 0;
-  const hasInactiveSocialFee = (memberHomeSummary?.unpaidAdultCount ?? 0) > 0;
   const hasPendingCartPayments = (pendingPaymentQuote?.totalAmount ?? 0) > 0;
-  const hasPendingPayments = hasPendingCartPayments || hasInactiveSocialFee;
+  const hasPendingPayments = hasPendingCartPayments;
   const pendingPaymentDescription =
     pendingActivityPaymentCount > 0 && pendingSocialFeeCount > 0
       ? `${pendingActivityPaymentCount} actividad${pendingActivityPaymentCount === 1 ? '' : 'es'} y ${pendingSocialFeeCount} cuota${pendingSocialFeeCount === 1 ? '' : 's'} social${pendingSocialFeeCount === 1 ? '' : 'es'} pendiente${pendingActivityPaymentCount + pendingSocialFeeCount === 1 ? '' : 's'}.`
@@ -345,55 +351,62 @@ export default async function Home() {
                 Tu espacio familiar
               </h1>
               <p className="text-lg leading-8 text-muted-foreground">
-                Accedé rápido a tus actividades, la cuota social y los datos de
-                tu familia.
+                {hideFamilyActivities
+                  ? 'Consultá el transporte y los datos de tu familia.'
+                  : 'Accedé rápido a tus actividades, la cuota social y los datos de tu familia.'}
               </p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              <Link
-                href="/my-activities"
-                className="group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
-              >
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
-                  <ClipboardList className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h2 className="mt-4 text-xl font-semibold">Mis actividades</h2>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {memberHomeSummary?.activityCount
-                    ? `${memberHomeSummary.activityCount} inscripción activa en tu grupo familiar.`
-                    : 'Consultá tus actividades y sumá nuevas propuestas desde la agenda.'}
-                </p>
-              </Link>
+              {!hideFamilyActivities && (
+                <Link
+                  href="/my-activities"
+                  className="group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+                >
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                    <ClipboardList className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-4 text-xl font-semibold">
+                    Mis actividades
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    {memberHomeSummary?.activityCount
+                      ? `${memberHomeSummary.activityCount} inscripción activa en tu grupo familiar.`
+                      : 'Consultá tus actividades y sumá nuevas propuestas desde la agenda.'}
+                  </p>
+                </Link>
+              )}
 
-              <Link
-                href={
-                  hasPendingPayments
-                    ? '/activities/cart?socialFeeOnly=1'
-                    : '/activities/cart'
-                }
-                className={`group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md ${
-                  hasPendingPayments ? 'border-amber-300 bg-amber-50/70' : ''
-                }`}
-              >
-                <span
-                  className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition group-hover:bg-primary group-hover:text-primary-foreground ${
+              {hasPendingPayments && (
+                <Link
+                  href={
                     hasPendingPayments
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-primary/10 text-primary'
+                      ? '/activities/cart?socialFeeOnly=1'
+                      : '/activities/cart'
+                  }
+                  className={`group rounded-lg border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md ${
+                    hasPendingPayments ? 'border-amber-300 bg-amber-50/70' : ''
                   }`}
                 >
-                  <CreditCard className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h2 className="mt-4 text-xl font-semibold">
-                  {hasPendingPayments ? 'Pagos pendientes' : 'Cuota social'}
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {hasPendingPayments
-                    ? pendingPaymentDescription
-                    : 'Tu grupo familiar no muestra adultos pendientes de cuota social.'}
-                </p>
-              </Link>
+                  <span
+                    className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition group-hover:bg-primary group-hover:text-primary-foreground ${
+                      hasPendingPayments
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-primary/10 text-primary'
+                    }`}
+                  >
+                    <CreditCard className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-4 text-xl font-semibold">
+                    {hasPendingPayments ? 'Pagos pendientes' : 'Cuota social'}
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    {hasPendingPayments
+                      ? pendingPaymentDescription
+                      : 'Tu grupo familiar no muestra adultos pendientes de cuota social.'}
+                  </p>
+                </Link>
+              )}
 
               <Link
                 href="/profile/children"
@@ -426,7 +439,7 @@ export default async function Home() {
               </Link>
             </div>
 
-            {hasPendingPayments && (
+            {!hideFamilyActivities && hasPendingPayments && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-2">
@@ -500,50 +513,69 @@ export default async function Home() {
               <p className="text-sm font-semibold uppercase tracking-wide text-primary">
                 {showMemberSpace ? 'Tu espacio' : 'Sumate'}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold">Asociate al club</h2>
+              <h2 className="mt-2 text-2xl font-semibold">
+                {hideFamilyActivities
+                  ? 'Transporte de verano'
+                  : 'Asociate al club'}
+              </h2>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                Podés pagar solo la cuota social mensual para asociarte, sin
-                inscribirte ahora en una actividad. Cuando quieras sumarte a una
-                propuesta, lo hacés desde la agenda.
+                {hideFamilyActivities ? (
+                  'Reservá y consultá los viajes de tu familia.'
+                ) : (
+                  <>
+                    Podés pagar solo la cuota social mensual para asociarte, sin
+                    inscribirte ahora en una actividad. Cuando quieras sumarte a
+                    una propuesta, lo hacés desde la agenda.
+                  </>
+                )}
               </p>
 
-              <div className="mt-5 grid gap-3">
+              {hideFamilyActivities ? (
                 <Link
-                  href={
-                    isLoggedIn
-                      ? '/activities/cart'
-                      : '/register?returnTo=/activities/cart'
-                  }
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                  href="/transporte"
+                  className="mt-5 inline-flex rounded-md bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
                 >
-                  {isLoggedIn ? (
-                    <CreditCard className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {isLoggedIn
-                    ? 'Pagar cuota social'
-                    : 'Crear cuenta y asociarme'}
+                  Ir a transporte
                 </Link>
+              ) : (
+                <div className="mt-5 grid gap-3">
+                  <Link
+                    href={
+                      isLoggedIn
+                        ? '/activities/cart'
+                        : '/register?returnTo=/activities/cart'
+                    }
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                  >
+                    {isLoggedIn ? (
+                      <CreditCard className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {isLoggedIn
+                      ? 'Pagar cuota social'
+                      : 'Crear cuenta y asociarme'}
+                  </Link>
 
-                {showMemberSpace ? (
-                  <Link
-                    href="/my-activities"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary"
-                  >
-                    Ir a mis actividades
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <Link
-                    href="/public-activities"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary"
-                  >
-                    Explorar actividades
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                )}
-              </div>
+                  {showMemberSpace ? (
+                    <Link
+                      href="/my-activities"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary"
+                    >
+                      Ir a mis actividades
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <Link
+                      href="/public-activities"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary"
+                    >
+                      Explorar actividades
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -552,28 +584,38 @@ export default async function Home() {
       {!isProfessorSession && (
         <section id="actividades" className="px-4 pb-14">
           <div className="mx-auto max-w-5xl">
-            <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <Link
-                href="/public-activities"
-                className="group inline-flex max-w-fit flex-col gap-1 rounded-md transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-              >
-                <p className="text-sm font-semibold uppercase tracking-wide text-primary transition group-hover:text-primary/80">
-                  Agenda del club
-                </p>
-                <h2 className="font-heading text-3xl font-semibold transition group-hover:underline">
-                  Próximas actividades
-                </h2>
-              </Link>
-              <Link
-                href="/public-activities"
-                className="text-sm font-semibold text-primary transition hover:text-primary/80"
-              >
-                Ver todas las actividades
-              </Link>
-            </div>
+            {!hideFamilyActivities && (
+              <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <Link
+                  href="/public-activities"
+                  className="group inline-flex max-w-fit flex-col gap-1 rounded-md transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  <p className="text-sm font-semibold uppercase tracking-wide text-primary transition group-hover:text-primary/80">
+                    Agenda del club
+                  </p>
+                  <h2 className="font-heading text-3xl font-semibold transition group-hover:underline">
+                    Próximas actividades
+                  </h2>
+                </Link>
+                <Link
+                  href="/public-activities"
+                  className="text-sm font-semibold text-primary transition hover:text-primary/80"
+                >
+                  Ver todas las actividades
+                </Link>
+              </div>
+            )}
 
-            <div className="grid gap-6 lg:grid-cols-[3fr_1fr]">
-              <HomeActivitiesSlider activities={activitySlides} />
+            <div
+              className={
+                hideFamilyActivities
+                  ? 'grid gap-6'
+                  : 'grid gap-6 lg:grid-cols-[3fr_1fr]'
+              }
+            >
+              {!hideFamilyActivities && (
+                <HomeActivitiesSlider activities={activitySlides} />
+              )}
 
               <aside
                 className="rounded-lg border bg-card p-5 shadow-sm"

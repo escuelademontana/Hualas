@@ -1,5 +1,17 @@
 import { prisma } from '@/lib/prisma';
+import {
+  getSummerMountainPackageDays,
+  isSummerMountainActivity,
+  isSummerMountainPackage,
+  isValidSummerMountainSelection,
+  SUMMER_MOUNTAIN_PACKAGES,
+  type SummerMountainPackage,
+} from '@/lib/summer-mountain-packages';
 import { centsToPesos } from '@/lib/accounting';
+import {
+  shouldChargeAdultSocialFee,
+  shouldChargeChildSocialFee,
+} from '@/lib/social-fee-eligibility';
 import { getActivityParticipantKey } from '@/lib/activity-participants';
 import {
   getAccessibleChildOwnerIds,
@@ -23,6 +35,11 @@ export type CartCheckoutItem = {
   groupId?: string;
   activityDayId?: string;
   activityDayLabel?: string;
+  activityDayIds?: string[];
+  packageType?: SummerMountainPackage;
+  packageMonth?: number;
+  packageWeekStarts?: string[];
+  packageLabel?: string;
 };
 
 type ActivitySummary = {
@@ -163,6 +180,23 @@ async function getActiveSocialFeeParticipants(userId: string) {
       id: true,
       name: true,
       lastName: true,
+      socialFeeActive: true,
+      socialFeePayments: {
+        where: { childId: null },
+        select: { id: true },
+        take: 1,
+      },
+      activityParticipants: {
+        where: {
+          status: 'ACTIVE',
+          activity: {
+            name: { not: 'Escuela de Montaña Verano', mode: 'insensitive' },
+          },
+          childId: null,
+        },
+        select: { id: true },
+        take: 1,
+      },
       socialFeeIntimations: {
         where: { childId: null, dischargeRecordedAt: { not: null } },
         select: { id: true },
@@ -172,6 +206,12 @@ async function getActiveSocialFeeParticipants(userId: string) {
           id: true,
           name: true,
           lastName: true,
+          activityParticipants: {
+            where: {
+              status: 'ACTIVE',
+            },
+            select: { activity: { select: { name: true } } },
+          },
           socialFeeIntimations: {
             where: { dischargeRecordedAt: { not: null } },
             select: { id: true },
@@ -186,7 +226,20 @@ async function getActiveSocialFeeParticipants(userId: string) {
     label: string;
   }> = [];
   for (const user of activeUsers) {
-    if (user.socialFeeIntimations.length === 0) {
+    const hasSummerChild = user.children.some((child) =>
+      child.activityParticipants.some((p) =>
+        isSummerMountainActivity(p.activity.name)
+      )
+    );
+    if (
+      shouldChargeAdultSocialFee({
+        active: user.socialFeeActive,
+        hasOtherActivity: user.activityParticipants.length > 0,
+        hasSummerChild,
+        hasOwnPayment: user.socialFeePayments.length > 0,
+      }) &&
+      user.socialFeeIntimations.length === 0
+    ) {
       participants.push({
         participant: normalizeSocialFeeParticipant({ userId: user.id }),
         label: `Titular: ${formatParticipantName(user.name, user.lastName, 'Socio')}`,
@@ -194,6 +247,20 @@ async function getActiveSocialFeeParticipants(userId: string) {
     }
     for (const child of user.children) {
       if (child.socialFeeIntimations.length > 0) continue;
+      const hasOtherActivity = child.activityParticipants.some(
+        (p) => !isSummerMountainActivity(p.activity.name)
+      );
+      const hasSummerActivity = child.activityParticipants.some((p) =>
+        isSummerMountainActivity(p.activity.name)
+      );
+      if (
+        !shouldChargeChildSocialFee({
+          active: user.socialFeeActive,
+          hasOtherActivity,
+          hasSummerActivity,
+        })
+      )
+        continue;
       participants.push({
         participant: normalizeSocialFeeParticipant({
           userId: user.id,
@@ -319,6 +386,7 @@ export async function buildCartQuote({
               activityGroupId: true,
               date: true,
               schedule: true,
+              description: true,
             },
           },
           groups: {
@@ -356,8 +424,9 @@ export async function buildCartQuote({
       throw new CartQuoteError(404, 'Una actividad no existe.');
     }
 
-    const selectedActivityDay = item.activityDayId
-      ? activity.days.find((day) => day.id === item.activityDayId)
+    const selectedDayId = item.activityDayIds?.[0] ?? item.activityDayId;
+    const selectedActivityDay = selectedDayId
+      ? activity.days.find((day) => day.id === selectedDayId)
       : null;
     const selectedGroupId =
       item.groupId ?? selectedActivityDay?.activityGroupId ?? undefined;
@@ -388,7 +457,11 @@ export async function buildCartQuote({
       );
     }
 
-    if (activity.activityType === 'TEMPORARY' && activity.days.length > 0) {
+    if (
+      activity.activityType === 'TEMPORARY' &&
+      activity.days.length > 0 &&
+      !isSummerMountainActivity(activity.name)
+    ) {
       if (!selectedActivityDay) {
         throw new CartQuoteError(
           400,
@@ -404,6 +477,56 @@ export async function buildCartQuote({
         throw new CartQuoteError(
           400,
           `La sesión seleccionada no corresponde al grupo de ${activity.name}.`
+        );
+      }
+    }
+
+    if (isSummerMountainActivity(activity.name)) {
+      if (!isSummerMountainPackage(item.packageType)) {
+        throw new CartQuoteError(
+          400,
+          `Elegí un período para ${activity.name}.`
+        );
+      }
+      const packageDays = item.groupId
+        ? activity.days.filter(
+            (day) =>
+              !day.activityGroupId || day.activityGroupId === item.groupId
+          )
+        : activity.days;
+      const packageDayId =
+        item.packageType === 'ONE_DAY'
+          ? item.activityDayIds?.[0]
+          : item.activityDayId;
+      if (
+        !isValidSummerMountainSelection({
+          packageType: item.packageType,
+          activityDays: packageDays,
+          month: item.packageMonth,
+          weekStarts: item.packageWeekStarts,
+          selectedDayId: packageDayId,
+        })
+      ) {
+        throw new CartQuoteError(
+          400,
+          'Revisá el período y las fechas elegidas.'
+        );
+      }
+      const selectedIds = [...new Set(item.activityDayIds ?? [])].sort();
+      const expectedIds = getSummerMountainPackageDays({
+        packageType: item.packageType,
+        activityDays: packageDays,
+        month: item.packageMonth,
+        weekStarts: item.packageWeekStarts,
+        selectedDayId: packageDayId,
+      }).sort();
+      if (
+        !expectedIds.length ||
+        expectedIds.join('|') !== selectedIds.join('|')
+      ) {
+        throw new CartQuoteError(
+          400,
+          'Revisá las fechas elegidas para el paquete.'
         );
       }
     }
@@ -550,7 +673,7 @@ export async function buildCartQuote({
       return (
         participant &&
         activity?.activityType === 'TEMPORARY' &&
-        Boolean(item.activityDayId)
+        Boolean(item.activityDayId || item.activityDayIds?.length)
       );
     });
 
@@ -566,21 +689,19 @@ export async function buildCartQuote({
                     normalizeTarget(item.target)
                   );
                   const participant = participantByKey.get(key);
-                  return participant && item.activityDayId
-                    ? {
+                  const dayIds = item.activityDayIds?.length
+                    ? item.activityDayIds
+                    : item.activityDayId
+                      ? [item.activityDayId]
+                      : [];
+                  return participant && dayIds.length
+                    ? dayIds.map((activityDayId) => ({
                         activityParticipantId: participant.id,
-                        activityDayId: item.activityDayId,
-                      }
+                        activityDayId,
+                      }))
                     : null;
                 })
-                .filter(
-                  (
-                    entry
-                  ): entry is {
-                    activityParticipantId: string;
-                    activityDayId: string;
-                  } => Boolean(entry)
-                ),
+                .flatMap((entry) => entry ?? []),
             },
             select: {
               activityParticipantId: true,
@@ -606,12 +727,19 @@ export async function buildCartQuote({
       const activity = activityById.get(existingParticipant.activityId);
       const isRepeatableTemporary =
         activity?.activityType === 'TEMPORARY' &&
-        Boolean(matchingItem?.activityDayId);
+        Boolean(
+          matchingItem?.activityDayId || matchingItem?.activityDayIds?.length
+        );
+      const matchingDayIds = matchingItem?.activityDayIds?.length
+        ? matchingItem.activityDayIds
+        : matchingItem?.activityDayId
+          ? [matchingItem.activityDayId]
+          : [];
       if (
         isRepeatableTemporary &&
-        matchingItem?.activityDayId &&
-        !paidSessionKeys.has(
-          `${existingParticipant.id}:${matchingItem.activityDayId}`
+        matchingDayIds.length > 0 &&
+        matchingDayIds.every(
+          (dayId) => !paidSessionKeys.has(`${existingParticipant.id}:${dayId}`)
         )
       ) {
         continue;
@@ -631,10 +759,12 @@ export async function buildCartQuote({
     return {
       id: activity.id,
       name: activity.name,
-      amount: Number(activity.price),
+      amount: isSummerMountainActivity(activity.name)
+        ? SUMMER_MOUNTAIN_PACKAGES[item.packageType!].amount
+        : Number(activity.price),
       targetLabel:
         item.targetLabel ?? (item.target === 'self' ? 'Para mí' : 'Menor'),
-      activityDayLabel: item.activityDayLabel,
+      activityDayLabel: item.packageLabel ?? item.activityDayLabel,
     };
   });
 
@@ -656,14 +786,45 @@ export async function buildCartQuote({
       }
 
       const activity = activityById.get(item.activityId);
-      return sum + (activity ? Number(activity.price) : 0);
+      if (!activity) return sum;
+      return (
+        sum +
+        (isSummerMountainActivity(activity.name) && item.packageType
+          ? SUMMER_MOUNTAIN_PACKAGES[item.packageType].amount
+          : Number(activity.price))
+      );
     }, 0) +
     activityMonthlyPaymentLines.reduce((sum, line) => {
       return sum + (line.childId ? line.amount : 0);
     }, 0);
 
+  const packageItems = items.filter((item) => {
+    const activity = activityById.get(item.activityId);
+    return (
+      activity && isSummerMountainActivity(activity.name) && item.packageType
+    );
+  });
+  const packageChildIds = new Set(
+    packageItems
+      .map((item) => normalizeTarget(item.target))
+      .filter((childId): childId is string => Boolean(childId))
+  );
+  const packageAmount = packageItems.reduce(
+    (sum, item) =>
+      sum +
+      (normalizeTarget(item.target)
+        ? SUMMER_MOUNTAIN_PACKAGES[item.packageType!].amount
+        : 0),
+    0
+  );
   const totalDiscountAmount =
-    distinctChildIds.size >= 2 ? Math.round(childActivityAmount * 0.1) : 0;
+    packageItems.length > 0
+      ? packageChildIds.size >= 2
+        ? Math.round(packageAmount * 0.1)
+        : 0
+      : distinctChildIds.size >= 2
+        ? Math.round(childActivityAmount * 0.1)
+        : 0;
 
   const discountLines: DiscountSummary[] =
     totalDiscountAmount > 0
@@ -686,7 +847,14 @@ export async function buildCartQuote({
     });
   }
 
-  for (const participant of await getActiveSocialFeeParticipants(userId)) {
+  const activeSocialFeeParticipants =
+    await getActiveSocialFeeParticipants(userId);
+  const activeSocialFeeKeys = new Set(
+    activeSocialFeeParticipants.map(({ participant }) =>
+      getSocialFeeParticipantKey(participant)
+    )
+  );
+  for (const participant of activeSocialFeeParticipants) {
     participantByKey.set(
       getSocialFeeParticipantKey(participant.participant),
       participant
@@ -719,7 +887,20 @@ export async function buildCartQuote({
   const socialFeePeriods = getSocialFeePeriods(
     socialFeeOnly ? socialFeeMonths : 1
   );
-  const socialFeePaymentLines =
+  const summerOnlyKeys = new Set(
+    items
+      .filter((item) =>
+        isSummerMountainActivity(activityById.get(item.activityId)?.name ?? '')
+      )
+      .map((item) =>
+        getSocialFeeParticipantKey({
+          userId,
+          childId: normalizeTarget(item.target),
+        })
+      )
+      .filter((key) => !activeSocialFeeKeys.has(key))
+  );
+  const computedSocialFeePaymentLines =
     socialFeeAmount > 0
       ? (
           await Promise.all(
@@ -736,7 +917,11 @@ export async function buildCartQuote({
             )
           )
         )
-          .filter((entry) => entry.owesSocialFee)
+          .filter(
+            (entry) =>
+              entry.owesSocialFee &&
+              !summerOnlyKeys.has(getSocialFeeParticipantKey(entry.participant))
+          )
           .map((entry) => ({
             ...entry.participant,
             month: entry.period.month,
@@ -745,6 +930,86 @@ export async function buildCartQuote({
             label: entry.label,
           }))
       : [];
+
+  const includedSocialFeeKeys = new Set<string>();
+  for (const item of items) {
+    const activity = activityById.get(item.activityId);
+    if (
+      !activity ||
+      !isSummerMountainActivity(activity.name) ||
+      !item.packageType
+    )
+      continue;
+    let includedMonths: number[] = [];
+    if (
+      item.packageType === 'TWO_MONTHS' ||
+      item.packageType === 'ONE_AND_HALF_MONTHS'
+    ) {
+      includedMonths = [1, 2];
+    } else if (item.packageType === 'ONE_MONTH') {
+      includedMonths = item.packageMonth ? [item.packageMonth] : [];
+    } else {
+      const selected = new Set(item.activityDayIds ?? []);
+      includedMonths = [
+        ...new Set(
+          activity.days
+            .filter((day) => selected.has(day.id))
+            .map((day) => new Date(day.date).getUTCMonth() + 1)
+        ),
+      ];
+    }
+    const participant = normalizeSocialFeeParticipant({
+      userId,
+      childId: normalizeTarget(item.target),
+    });
+    for (const month of includedMonths)
+      includedSocialFeeKeys.add(
+        `${participant.userId}:${participant.childId ?? 'self'}:2027-${month}`
+      );
+  }
+  const includedSocialFeePaymentLines =
+    socialFeeAmount > 0
+      ? (
+          await Promise.all(
+            [...participantByKey.values()].flatMap(({ participant, label }) =>
+              [...includedSocialFeeKeys]
+                .filter((key) =>
+                  key.startsWith(
+                    `${participant.userId}:${participant.childId ?? 'self'}:`
+                  )
+                )
+                .map(async (key) => {
+                  const [, , period] = key.split(':');
+                  const [year, month] = period.split('-').map(Number);
+                  const alreadyPaid = await hasSocialFeeForPeriod({
+                    ...participant,
+                    year,
+                    month,
+                  });
+                  return alreadyPaid
+                    ? null
+                    : {
+                        ...participant,
+                        month,
+                        year,
+                        amount: socialFeeAmount,
+                        label,
+                      };
+                })
+            )
+          )
+        ).filter((line): line is NonNullable<typeof line> => Boolean(line))
+      : [];
+  const socialFeePaymentLines = computedSocialFeePaymentLines.filter(
+    (line) =>
+      !includedSocialFeeKeys.has(
+        `${line.userId}:${line.childId ?? 'self'}:${line.year}-${line.month}`
+      )
+  );
+  const allSocialFeePaymentLines = [
+    ...socialFeePaymentLines,
+    ...includedSocialFeePaymentLines,
+  ];
 
   const socialFeeParticipants = Array.from(
     new Map(
@@ -818,7 +1083,7 @@ export async function buildCartQuote({
     totalAmountWithMercadoPagoFee: totalAmount + totalMercadoPagoFeeAmount,
     socialFeeAmount,
     socialFeeParticipants,
-    socialFeePaymentLines,
+    socialFeePaymentLines: allSocialFeePaymentLines,
     socialFeeMonths: socialFeePeriods.length,
     validatedItems: items,
   };

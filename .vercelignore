@@ -7,3 +7,6 @@ coverage
 *.log
 .codex-tools
 .pnpm-store
+.env*
+*.xlsx
+pagos_pendientes_de_confirmar.md

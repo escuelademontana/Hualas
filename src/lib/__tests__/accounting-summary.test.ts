@@ -126,17 +126,17 @@ describe('accounting summary helpers', () => {
     expect(entries).toHaveLength(3);
     expect(entries[0]).toMatchObject({
       id: 'mp:mp-1',
-      source: 'Mercado Pago',
+      source: 'Cobro Mercado Pago',
       type: 'INCOME',
-      category: 'Mercado Pago',
+      category: 'Cobros de Mercado Pago',
       amount: 600,
       reference: 'MP-123',
     });
     expect(entries[1]).toMatchObject({
       id: 'manual:p-1',
-      source: 'Pago manual',
+      source: 'Cobro por transferencia',
       type: 'INCOME',
-      category: 'Pagos manuales',
+      category: 'Transferencias recibidas',
       amount: 400,
     });
     expect(entries[2]).toMatchObject({
@@ -157,12 +157,12 @@ describe('accounting summary helpers', () => {
         amount: 1000,
       },
       {
-        category: 'Pagos manuales',
+        category: 'Transferencias recibidas',
         type: 'INCOME',
         amount: 400,
       },
       {
-        category: 'Mercado Pago',
+        category: 'Cobros de Mercado Pago',
         type: 'INCOME',
         amount: 600,
       },
@@ -175,8 +175,8 @@ describe('accounting summary helpers', () => {
 
     expect(totals).toEqual({
       Cuotas: { income: 1000, expense: 0 },
-      'Pagos manuales': { income: 400, expense: 0 },
-      'Mercado Pago': { income: 600, expense: 0 },
+      'Transferencias recibidas': { income: 400, expense: 0 },
+      'Cobros de Mercado Pago': { income: 600, expense: 0 },
       Salarios: { income: 0, expense: 250 },
     });
   });
@@ -214,7 +214,7 @@ describe('accounting summary helpers', () => {
       {
         id: 'activity-income',
         date: '2026-05-01T12:00:00.000Z',
-        source: 'Pago de actividad',
+        source: 'Cobro de actividad',
         type: 'INCOME' as const,
         category: 'Actividades',
         description: 'Inscripción',

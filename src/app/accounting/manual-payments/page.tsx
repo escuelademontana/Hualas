@@ -45,9 +45,12 @@ export default async function ManualPaymentsPage({
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight">Pagos manuales</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Transferencias informadas por socios
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Revisión de transferencias bancarias con comprobante adjunto.
+          Revisá los comprobantes que los socios presentan por sus
+          transferencias. Al aprobarlos, se registran como cobros del club.
         </p>
       </header>
 

@@ -1,4 +1,5 @@
 import { formatAmount } from '@/lib/accounting';
+import { isSummerMountainActivity } from '@/lib/summer-mountain-packages';
 import type { ActivityListRecord } from './activity-records';
 
 export type PublicActivityCard = {
@@ -72,7 +73,9 @@ export function buildPublicActivityCards(
           ? 'Sin cupo'
           : `${remainingSpots} cupos`
         : `${activity.participantCount} inscriptos`,
-      priceLabel: formatAmount(activity.price),
+      priceLabel: isSummerMountainActivity(activity.name)
+        ? 'Por mes: $650.000'
+        : formatAmount(activity.price),
       participantCount: activity.participantCount,
       imageUrl: activity.image ? `/api/activities/${activity.id}/image` : null,
       actionHref: getActionHref(activity),

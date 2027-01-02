@@ -103,6 +103,11 @@ export type ManualPaymentSummary = {
       groupId?: string;
       activityDayId?: string;
       activityDayLabel?: string;
+      activityDayIds?: string[];
+      packageType?: string;
+      packageMonth?: number;
+      packageWeekStarts?: string[];
+      packageLabel?: string;
     }>;
     reviews?: ManualPaymentReviewEntry[];
   };

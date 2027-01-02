@@ -276,9 +276,9 @@ export function buildAccountingReportEntries({
     ...manualPayments.map((payment) => ({
       id: `manual:${payment.id}`,
       date: toIsoDate(payment.paidAt) ?? new Date(0).toISOString(),
-      source: 'Pago manual' as const,
+      source: 'Cobro por transferencia' as const,
       type: 'INCOME' as const,
-      category: payment.category ?? 'Pagos manuales',
+      category: payment.category ?? 'Transferencias recibidas',
       description: `${payment.customerName} · ${
         payment.activities.length > 0
           ? payment.activities.join(' / ')
@@ -292,9 +292,9 @@ export function buildAccountingReportEntries({
     ...mpPayments.map((payment) => ({
       id: `mp:${payment.id}`,
       date: toIsoDate(payment.receiptDate) ?? new Date(0).toISOString(),
-      source: 'Mercado Pago' as const,
+      source: 'Cobro Mercado Pago' as const,
       type: 'INCOME' as const,
-      category: payment.category ?? 'Mercado Pago',
+      category: payment.category ?? 'Cobros de Mercado Pago',
       description: `${payment.activityName} · ${payment.participantName}`,
       amount: payment.amount,
       reference: payment.receipt ?? null,

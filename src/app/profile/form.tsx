@@ -38,9 +38,11 @@ type User = {
 export default function ProfileForm({
   user,
   returnTo,
+  showSocialFeeStatus = true,
 }: {
   user: User;
   returnTo?: string | null;
+  showSocialFeeStatus?: boolean;
 }) {
   const [name, setName] = useState(user.name ?? '');
   const [lastName, setLastName] = useState(user.lastName ?? '');
@@ -389,27 +391,29 @@ export default function ProfileForm({
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      <div className="rounded-lg border bg-muted/20 p-4 text-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <p className="font-semibold">Cuota social</p>
-            <p className="text-muted-foreground">
-              Este es un indicador técnico del sistema. No determina tu
-              condición de asociado ni cambia las obligaciones y el
-              procedimiento previstos en el Estatuto Social.
-            </p>
+      {showSocialFeeStatus && (
+        <div className="rounded-lg border bg-muted/20 p-4 text-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <p className="font-semibold">Cuota social</p>
+              <p className="text-muted-foreground">
+                Este es un indicador técnico del sistema. No determina tu
+                condición de asociado ni cambia las obligaciones y el
+                procedimiento previstos en el Estatuto Social.
+              </p>
+            </div>
+            <span
+              className={`w-fit rounded-full border px-3 py-1 text-xs font-medium ${
+                user.socialFeeActive
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-700'
+              }`}
+            >
+              {user.socialFeeActive ? 'Activa' : 'Inactiva'}
+            </span>
           </div>
-          <span
-            className={`w-fit rounded-full border px-3 py-1 text-xs font-medium ${
-              user.socialFeeActive
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-slate-50 text-slate-700'
-            }`}
-          >
-            {user.socialFeeActive ? 'Activa' : 'Inactiva'}
-          </span>
         </div>
-      </div>
+      )}
       <input type="hidden" name="username" value={user.email} />
       {error && <p className="text-destructive text-sm">{error}</p>}
       {success && <p className="text-success text-sm">{success}</p>}

@@ -19,6 +19,7 @@ import NotificationBell from './notifications/notification-bell';
 import PushManager from './notifications/push-manager';
 import { useNotifications } from './notifications/notifications-context';
 import ProfileSwitcher from './profile-switcher';
+import { hideFamilyActivitiesForRole } from '@/lib/family-activity-visibility';
 
 const IPFS_HASH = 'QmToPhMQe1dqt7aVAoPumwkqyRhR2EjnvCmw1stPjCpvq3';
 const defaultLogo = `https://gateway.pinata.cloud/ipfs/${IPFS_HASH}/`;
@@ -62,6 +63,7 @@ export default function Navbar() {
   const isProfessor = role === 'PROFESSOR';
   const isMember = !!session && !isAdmin && !isCounter;
   const isMemberRole = role === 'MEMBER';
+  const hideFamilyActivities = hideFamilyActivitiesForRole(role);
   const canSeeChildrenSection = isMemberRole;
   const activitiesHref = isMember ? '/my-activities' : '/activities';
   const translations = useTranslation();
@@ -257,7 +259,7 @@ export default function Navbar() {
         </div>
 
         <div className="hidden md:flex md:items-center md:gap-6">
-          {session && !isCounter && (
+          {session && !isCounter && !hideFamilyActivities && (
             <Link
               href={activitiesHref}
               className={cn(
@@ -368,7 +370,7 @@ export default function Navbar() {
           )}
           {session ? (
             <div className="flex items-center gap-3">
-              {isMemberRole && (
+              {isMemberRole && !hideFamilyActivities && (
                 <Link
                   href="/activities/cart"
                   className={cn(
@@ -428,12 +430,14 @@ export default function Navbar() {
                       {actions.myChildren}
                     </Link>
                   )}
-                  <Link
-                    href="/profile/payments"
-                    className="block w-full text-left px-4 py-2 hover:bg-muted hover:text-primary transition-colors text-sm text-black"
-                  >
-                    {t.myPayments}
-                  </Link>
+                  {!hideFamilyActivities && (
+                    <Link
+                      href="/profile/payments"
+                      className="block w-full text-left px-4 py-2 hover:bg-muted hover:text-primary transition-colors text-sm text-black"
+                    >
+                      {t.myPayments}
+                    </Link>
+                  )}
                   {(isMember || isAdmin) && (
                     <>
                       <div
@@ -587,7 +591,7 @@ export default function Navbar() {
                   </Link>
                 </div>
               )}
-              {session && !isCounter && (
+              {session && !isCounter && !hideFamilyActivities && (
                 <Link
                   href={activitiesHref}
                   className={cn(
@@ -626,7 +630,7 @@ export default function Navbar() {
                 </Link>
               )}
               {isMemberRole && renderNewsLink(() => setMenuOpen(false))}
-              {isMemberRole && (
+              {isMemberRole && !hideFamilyActivities && (
                 <Link
                   href="/activities/cart"
                   className={cn(
@@ -676,13 +680,15 @@ export default function Navbar() {
                   Avisos de retiro
                 </Link>
               )}
-              <Link
-                href="/profile/payments"
-                className={navLinkClass('/profile/payments')}
-                onClick={() => setMenuOpen(false)}
-              >
-                {t.myPayments}
-              </Link>
+              {!hideFamilyActivities && (
+                <Link
+                  href="/profile/payments"
+                  className={navLinkClass('/profile/payments')}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {t.myPayments}
+                </Link>
+              )}
               {isAdmin && (
                 <>
                   {renderNewsLink(() => setMenuOpen(false))}

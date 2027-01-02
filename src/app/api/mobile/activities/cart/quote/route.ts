@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getMobileSessionFromRequest } from '@/lib/mobile-auth';
+import type { SummerMountainPackage } from '@/lib/summer-mountain-packages';
 import {
   buildCartQuote,
   buildCartQuoteErrorResponse,
@@ -12,6 +13,11 @@ type CartItem = {
   groupId?: string;
   activityDayId?: string;
   activityDayLabel?: string;
+  activityDayIds?: string[];
+  packageType?: SummerMountainPackage;
+  packageMonth?: number;
+  packageWeekStarts?: string[];
+  packageLabel?: string;
 };
 
 export async function POST(req: Request) {

@@ -79,6 +79,16 @@ mobile tokens, payment/webhook payloads, banking information, conversations,
 notifications, and audit data. Public pages continue to read through
 purpose-built Next.js routes/server rendering, not direct table grants.
 
+The Araucana integration adds `TransportAraucanaConfig` in migration
+`20261217120000_transport_araucana_integration`. It enables RLS, revokes
+Data API grants, and installs the same restrictive deny policy. Prisma stores
+the webhook signing secret there only as AES-GCM ciphertext derived from the
+server-only `NEXTAUTH_SECRET`; the table is never exposed to client queries.
+If `NEXTAUTH_SECRET` is rotated, re-register the Araucana webhook so Hualas can
+decrypt the new signing secret.
+This migration was applied to production through Prisma on 2026-12-17, and the
+Vercel Production environment now holds `ARAUCANA_TOKEN` as a Secret.
+
 ## Migration and operation
 
 `prisma/migrations/20261126120000_lock_down_supabase_data_api/migration.sql`

@@ -82,7 +82,7 @@ export default function ManualPaymentsDashboard({
       };
 
       if (!response.ok) {
-        throw new Error(body.error || 'No se pudo aprobar el pago.');
+        throw new Error(body.error || 'No se pudo aprobar el cobro.');
       }
 
       updatePayment(paymentId, (payment) => ({
@@ -92,8 +92,8 @@ export default function ManualPaymentsDashboard({
         accountantComments: payment.accountantComments,
       }));
       toast({
-        title: 'Pago aprobado',
-        description: 'El comprobante pasó a estado aprobado.',
+        title: 'Cobro aprobado',
+        description: 'La transferencia quedó registrada como ingreso del club.',
       });
 
       if (status === 'PENDING') {
@@ -109,7 +109,7 @@ export default function ManualPaymentsDashboard({
         description:
           error instanceof Error
             ? error.message
-            : 'No se pudo aprobar el pago.',
+            : 'No se pudo aprobar el cobro.',
         variant: 'destructive',
       });
     } finally {
@@ -133,7 +133,7 @@ export default function ManualPaymentsDashboard({
       };
 
       if (!response.ok) {
-        throw new Error(body.error || 'No se pudo rechazar el pago.');
+        throw new Error(body.error || 'No se pudo rechazar la transferencia.');
       }
 
       updatePayment(paymentId, (payment) => ({
@@ -142,7 +142,7 @@ export default function ManualPaymentsDashboard({
         accountantComments: comment || payment.accountantComments,
       }));
       toast({
-        title: 'Pago rechazado',
+        title: 'Transferencia rechazada',
         description: 'El comentario quedó registrado en el historial.',
       });
 
@@ -159,7 +159,7 @@ export default function ManualPaymentsDashboard({
         description:
           error instanceof Error
             ? error.message
-            : 'No se pudo rechazar el pago.',
+            : 'No se pudo rechazar la transferencia.',
         variant: 'destructive',
       });
     } finally {
@@ -173,16 +173,17 @@ export default function ManualPaymentsDashboard({
     <div className="grid gap-6 xl:grid-cols-[minmax(384px,1.08fr)_minmax(0,1.42fr)]">
       <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
         <div>
-          <h2 className="text-lg font-semibold">Pagos manuales</h2>
+          <h2 className="text-lg font-semibold">Transferencias informadas</h2>
           <p className="text-sm text-muted-foreground">
-            {visibleTotal} pago{visibleTotal === 1 ? '' : 's'}
+            {visibleTotal} transferencia
+            {visibleTotal === 1 ? '' : 's'}
             {status ? ` · filtro ${status}` : ''}
           </p>
         </div>
 
         {items.length === 0 ? (
           <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-            No hay pagos para mostrar con este filtro.
+            No hay transferencias para mostrar con este filtro.
           </p>
         ) : (
           <div className="space-y-2">

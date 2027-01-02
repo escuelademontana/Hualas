@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Download, Smartphone, X } from 'lucide-react';
+import { MonitorSmartphone, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type BeforeInstallPromptEvent = Event & {
@@ -22,6 +22,7 @@ export default function InstallPrompt() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [dismissedAt, setDismissedAt] = useState(0);
   const [visible, setVisible] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -29,7 +30,9 @@ export default function InstallPrompt() {
     if (typeof window === 'undefined') return;
 
     const ua = window.navigator.userAgent || '';
-    const ios = /iPhone|iPad|iPod/.test(ua);
+    const ios =
+      /iPhone|iPad|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone ===
@@ -70,13 +73,11 @@ export default function InstallPrompt() {
   }, []);
 
   useEffect(() => {
-    if (!mounted || status !== 'authenticated' || isStandalone) {
+    if (!mounted || status === 'loading' || isStandalone) {
       setVisible(false);
       return;
     }
 
-    const canShowIosHint = isIos;
-    const canShowInstallButton = !!promptEvent;
     const dismissedRecently =
       dismissedAt > 0 && Date.now() - dismissedAt < SEVEN_DAYS_MS;
 
@@ -85,7 +86,7 @@ export default function InstallPrompt() {
       return;
     }
 
-    setVisible(canShowIosHint || canShowInstallButton);
+    setVisible(true);
   }, [dismissedAt, isIos, isStandalone, mounted, promptEvent, status]);
 
   async function handleInstall() {
@@ -98,12 +99,14 @@ export default function InstallPrompt() {
           setPromptEvent(null);
           return;
         }
-      } catch (err) {
-        console.error('[install-prompt] install flow failed', err);
+      } catch {
+        setShowInstructions(true);
+        return;
       }
+      handleDismiss();
+      return;
     }
-
-    handleDismiss();
+    setShowInstructions(true);
   }
 
   function handleDismiss() {
@@ -125,17 +128,16 @@ export default function InstallPrompt() {
         <div className="flex flex-col gap-3">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Smartphone className="h-5 w-5" aria-hidden="true" />
+              <MonitorSmartphone className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">
-                    Instalá Hualas para recibir notificaciones
+                    Agregá un acceso directo a Hualas
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Agregá la app a tu dispositivo para que los avisos lleguen
-                    mejor en Android, iPhone y PC.
+                    Guardá Hualas desde tu navegador para entrar más rápido.
                   </p>
                 </div>
                 <button
@@ -148,13 +150,11 @@ export default function InstallPrompt() {
                 </button>
               </div>
 
-              {isIos && (
+              {showInstructions && (
                 <div className="mt-3 rounded-xl bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">
-                  En iPhone: tocá el botón de compartir del navegador y elegí{' '}
-                  <span className="font-medium text-foreground">
-                    Agregar a pantalla de inicio
-                  </span>
-                  .
+                  {isIos
+                    ? 'En Safari, tocá Compartir y elegí Agregar a pantalla de inicio.'
+                    : 'Abrí el menú del navegador y elegí Agregar a pantalla de inicio o Crear acceso directo, según tu dispositivo.'}
                 </div>
               )}
             </div>
@@ -170,18 +170,11 @@ export default function InstallPrompt() {
               Después
             </Button>
             <Button
-              onClick={handleInstall}
+              onClick={showInstructions ? handleDismiss : handleInstall}
               type="button"
               className="w-full gap-2 sm:w-auto"
             >
-              {promptEvent ? (
-                <>
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Instalar app
-                </>
-              ) : (
-                'Entendido'
-              )}
+              {showInstructions ? 'Entendido' : 'Agregar acceso directo'}
             </Button>
           </div>
         </div>

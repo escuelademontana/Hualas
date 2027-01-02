@@ -2,7 +2,7 @@
 
 This file maps the current Next.js App Router surface.
 
-Last audited: 2026-11-29.
+Last audited: 2026-12-17.
 
 Use this before changing pages or API routes. If you add, move, or delete a
 route, update this file in the same change.
@@ -17,8 +17,13 @@ route, update this file in the same change.
   - Public home. Shows public content plus role-aware member/professor context
     when logged in. The member dashboard includes a direct transport booking
     card.
+  - Family activity visibility is controlled by
+    `src/lib/family-activity-visibility.ts`. Middleware redirects hidden family
+    activity and payment pages to transport. Staff access remains available.
 - `/android` -> `src/app/android/page.tsx`
-  - Android APK download page. Static APK: `public/downloads/hualas-mobile.apk`.
+  - Browser shortcut instructions for Android. The page does not offer APK downloads.
+  - The entry prompt lives in `src/components/pwa/install-prompt.tsx` and is
+    mounted by `src/components/providers.tsx`.
 - `/contact` -> `src/app/contact/page.tsx`
   - Related component: `src/app/contact/contact-form.tsx`.
 - `/documental-pequenos-habitantes` -> `src/app/documental-pequenos-habitantes/page.tsx`
@@ -27,6 +32,9 @@ route, update this file in the same change.
   - Public/help page with role, activity, and payment flow guidance.
 - `/privacy-policy` -> `src/app/privacy-policy/page.tsx`
   - Privacy policy page.
+- `/public-activities` -> `src/app/public-activities/page.tsx`
+  - Public activity catalog; only activities with a cover image are shown.
+    Cards and search are rendered by `src/app/public-activities/public-activities-feed.tsx`.
 - `/professors/[id]` -> `src/app/professors/[id]/page.tsx`
   - Public professor profile.
 - `/transporte` -> `src/app/transporte/page.tsx`
@@ -38,21 +46,22 @@ route, update this file in the same change.
     not create separate accounts.
     Families enter each child's name, surname, and birth date once; the 2027
     group is suggested by date and changing it requires a confirmation dialog.
-    Booking is a three-step flow: choose participating children, tap a day card to
-    reserve it for everyone, then review. Each participating child has one row
-    with a reserve toggle and a button that cycles through ida y vuelta, solo ida,
-    and solo vuelta. A whole-week shortcut is also available. The three progress
-    buttons navigate between steps. The booking screen shows only
+    Booking is a three-step flow: choose participating children, tap a day card
+    to reserve for everyone, then review. Each participating child has one row
+    with a reserve toggle and a button that cycles among ida y vuelta, solo ida,
+    and solo vuelta. A whole-week shortcut remains available. The booking
+    screen shows only
     destinations for participating children's assigned groups and links the
     Plaza San Martín meeting point to the Eco Taxi map pin. The fixed fare is $8,000 per child
     per day for either direction or both; all four days cost $25,000 per child
     as one payment, with no daily installments of the weekly price.
-    The header says “🚌 Transporte” and shows both fares in a bordered card; it
-    omits the adult email and service schedule. Adult contact appears only in
-    final review. Each service-day card shows the weekday, full date, 9:00
-    departure, and 13:45 return without repeating the price. One clock-marked
-    note gives the 19:00 previous-day cutoff. Child name/group has a compact
-    “Editar” action.
+    The three progress indicators are buttons for navigating between steps.
+    Adult contact details appear only in the final review step. The header says
+    “🚌 Transporte” and shows both fares in a bordered card; it omits the adult
+    email and service schedule. Each service-day card shows the weekday, full
+    date, 9:00 departure, and 13:45 return without repeating the price. One
+    clock-marked note gives the 19:00 prior-day cutoff. Child name/group has a
+    compact “Editar” action.
     The add-child form opens only when requested and closes after a successful
     save.
 - `/transporte/mis-reservas` -> `src/app/transporte/mis-reservas/page.tsx`
@@ -81,8 +90,10 @@ route, update this file in the same change.
     daily payment actions. Reversals
     are retained in `DbAuditLog`. The same day view contains the close-trip
     manifest grouped by transport group, destination, participant, and boarded
-    direction. Saved manifests start collapsed so the roster stays visible on mobile.
-    The report link is visible only to active ADMINs.
+    direction. Saved manifests start collapsed so the roster stays visible on
+    mobile. Active ADMINs also have an Araucana tab with the official widget,
+    trip and passenger-count sync, a reviewed roster upload, an explicit close
+    action, and webhook setup. The report link is visible only to active ADMINs.
 - `/transporte/admin/informe` -> `src/app/transporte/admin/informe/page.tsx`
   - Active ADMIN only. `transport-report.tsx` summarizes weekly collections by
     Mercado Pago, cash, and legacy transfers, lists boarded passengers by date,
@@ -110,6 +121,9 @@ route, update this file in the same change.
 
 ### Activities
 
+- `/activities/join` -> `src/app/activities/join/page.tsx`
+  - Public/member registration chooser; lists all activities, including those
+    without a cover image. Uses the shared public activity feed component.
 - `/activities` -> `src/app/activities/page.tsx`
   - Admin activity list.
 - `/activities/new` -> `src/app/activities/new/page.tsx`
@@ -119,11 +133,37 @@ route, update this file in the same change.
 - `/activities/[id]/edit` -> `src/app/activities/[id]/edit/page.tsx`
   - Admin edit activity form.
 - `/activities/join/[id]` -> `src/app/activities/join/[id]/page.tsx`
-  - Public/member join landing page.
+  - Public/member join landing page. Escuela de Montaña Verano uses the
+    package and class-date selector in `summer-package-picker.tsx`; package
+    prices and date rules are shared with server quote/checkout validation in
+    `src/lib/summer-mountain-packages.ts` and `src/lib/cart-checkout.ts`.
 - `/activities/cart` -> `src/app/activities/cart/page.tsx`
+  - Payment options use `src/components/checkout/payment-method-selector.tsx`.
+    Mercado Pago displays on two lines by word, and Transferencia manual stays
+    together. Cards stack on smaller screens, including in the social-fee-only
+    checkout.
   - Member activity inscription cart. The optional `socialFeeOnly=1` query
     parameter opens the pending-payment view with only social fee lines,
     preserving any saved activity selections for later.
+  - Families can combine a different Escuela de Montaña Verano package for
+    each child in one cart. Mercado Pago and manual approval register every
+    included class date through `activityDayIds`.
+  - The summer package picker asks for the period, group, and applicable
+    dates. Server validation checks selected days and weeks, including
+    consecutive weeks for the two-week package.
+  - Activity and join pages show the summer prices, included social fee,
+    and sibling discount.
+- `/escuela-de-montana/vincular` lets signed-in families verify their
+  registration email and link imported children to their account. The
+  transport page and summer join page link to it.
+  - `POST /api/activities/mountain-roster` sends a 30-minute verification
+    link using Resend, previews matching rows, and links selected children
+    and groups transactionally. It reuses accessible child profiles by DNI
+    and sends conflicting records to club review. Legacy transport-only
+    accounts gain Hualas access only after a successful verified link.
+  - Requires `RESEND_API_KEY`, `NEXTAUTH_SECRET`, and
+    `APP_BASE_URL` or `NEXTAUTH_URL`. Reported amounts remain available
+    to admins for reconciliation and do not create payment receipts.
 - `/activities/[id]/groups/[groupId]` -> `src/app/activities/[id]/groups/[groupId]/page.tsx`
   - Activity group detail and member management.
 - `/activities/[id]/groups/[groupId]/edit` -> `src/app/activities/[id]/groups/[groupId]/edit/page.tsx`
@@ -199,9 +239,11 @@ All `/accounting/*` pages are guarded by `src/app/accounting/layout.tsx` and
 require active `COUNTER` or `ADMIN`.
 After login or switching into the `COUNTER` profile, the default landing page
 is `/accounting`, the club financial overview.
+The operator procedure manual for the current accounting routes and cashbox
+rules is `docs/manuales/MANUAL_PROCEDIMIENTOS_CONTADURIA.md`.
 
 - `/accounting` -> `src/app/accounting/page.tsx`
-  - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. Summary cards link to period- and source-filtered details in `/accounting/reports`, while pending manual payments open the review queue. If professor payment or month-close
+  - Shows the accounting dashboard. Income comes from approved payment transactions plus unmatched legacy social-fee/activity payment records through `src/lib/accounting-income-service.ts`, with linked duplicates excluded. Income sources are labeled as club collections (transfer and Mercado Pago); professor payments are expenses. Summary cards link to period- and source-filtered details in `/accounting/reports`, while transfer proofs awaiting review open the incoming-transfer review queue. If professor payment or month-close
     migrations are pending in the connected database, the page still renders
     with a warning and omits the unavailable totals.
 - `/accounting/income/[paymentId]` -> `src/app/accounting/income/[paymentId]/page.tsx`
@@ -215,20 +257,25 @@ is `/accounting`, the club financial overview.
 - `/accounting/debt-by-family` -> `src/app/accounting/debt-by-family/page.tsx`
   - The consolidated family-debt table searches responsible people and family members by name, email, accent-insensitive fuzzy matching, and common typos.
 - `/accounting/manual-payments` -> `src/app/accounting/manual-payments/page.tsx`
-  - Review actions optimistically update the selected payment; refreshed server props resynchronize the client list and selection without a manual browser reload. Image proofs open in a zoomable overlay from `src/components/accounting/manual-payment-detail.tsx`.
+  - Labeled “Transferencias informadas por socios”; review actions approve or reject an incoming transfer claim. Approval records a collection as income. Client state updates immediately; image proofs open in a zoomable overlay from `src/components/accounting/manual-payment-detail.tsx`.
 - `/accounting/movements` -> `src/app/accounting/movements/page.tsx`
-  - The history table has no separate receipt column; manual payment proofs are opened from the review screen.
+  - Shows the movement history; this is the only history route and is reached from the Contaduría “Movimientos” navigation item.
 - `/accounting/movements/new` -> `src/app/accounting/movements/new/page.tsx`
 - `/accounting/movements/[id]/edit` -> `src/app/accounting/movements/[id]/edit/page.tsx`
 - `/accounting/movements/activities` -> `src/app/accounting/movements/activities/page.tsx`
+  - Shows activity cashboxes only and is reached from the Contaduría “Actividades” navigation item. History is shown under `/accounting/movements`.
   - Activity cashbox reconciles detailed monthly/session payments with unmatched traditional participant receipts; legacy receipt amounts use the activity price because their records store no amount. The “Elegí una actividad” selector includes each activity's registered participant count beside its name.
 - `/accounting/payments` -> `src/app/accounting/payments/page.tsx`
+  - Lists income recorded through Mercado Pago as cobros received by the club.
 - `/accounting/professors` -> `src/app/accounting/professors/page.tsx`
 - `/accounting/professors/[id]` -> `src/app/accounting/professors/[id]/page.tsx`
   - Professor banking profile, invoice approval, and transfer tracking.
   - Renders banking/profile data even if professor invoice migrations are still
     pending; invoice actions show a migration warning until the DB is updated.
 - `/accounting/reports` -> `src/app/accounting/reports/page.tsx`
+  - Uses treasury perspective: incoming member transactions appear as cobros;
+    professor payments and other club outflows appear as egresos/pagos. Filters
+    and CSV/PDF exports use the same source labels.
   - Uses the same reconciled income source as the dashboard and month-close snapshot. It reports income and expenses by cashbox and concept; payment/order differences are listed as unassigned reconciliation rows. Date, activity cashbox, movement type, and source filters scope summary totals, timeline, detail, and CSV/PDF exports. The route accepts `from`, `to`, `type`, and `source` query parameters from dashboard summary cards.
 
 ### Admin
@@ -316,6 +363,15 @@ Methods below come from the current `route.ts` exports.
     the latest closure per day to attendance staff. GET omits guardian and
     payment data unless the caller has the matching grant. Reports use this
     endpoint only after the active ADMIN page guard succeeds.
+- `GET, POST, DELETE` `/api/transporte/araucana` -> `src/app/api/transporte/araucana/route.ts`
+  - Active ADMIN only. Creates widget sessions, creates or recovers trips under
+    stable Hualas service-day references, updates passenger count or itinerary,
+    sends a reviewed roster, closes trips, and manages the agency webhook.
+    `ARAUCANA_TOKEN` stays server-side; roster transfer is a separate action
+    with explicit confirmation in the panel.
+- `POST` `/api/integrations/araucana/webhook` -> `src/app/api/integrations/araucana/webhook/route.ts`
+  - Verifies timestamped HMAC-SHA256 signatures and stores webhook event
+    metadata in `DbAuditLog` without passenger documents.
 - `GET, POST, PATCH, DELETE` `/api/admin/transport-admins` -> `src/app/api/admin/transport-admins/route.ts`
   - Active ADMINs grant, edit, and revoke four scoped transport capabilities
     for active professors, with audit records.
@@ -486,6 +542,11 @@ Native iPhone and Android clients use bearer-token auth through these
 ### Mercado Pago API
 
 - `GET, POST` `/api/mercadopago/notifications` -> `src/app/api/mercadopago/notifications/route.ts`
+  - Verifies webhook signatures and processes approved payments through
+    `src/lib/services/mercado-pago-accounting-service.ts`. Metadata normalization
+    lives in `src/lib/mercadopago-metadata.ts`. Processing failures return 503
+    for retry. Web and mobile checkout routes provide charged social-fee lines
+    separately from included fees.
 
 ### Public / Content API
 
@@ -522,6 +583,9 @@ Native iPhone and Android clients use bearer-token auth through these
   it defines Buenos Aires 9:00 departure, the previous-day 19:00 cutoff, and Monday to
   Thursday week validation. Transport child and destination forms reuse
   `CYCLE_2027_GROUPS` from `src/lib/cycle-2027-groups.ts`.
+- Araucana integration credential storage: `TransportAraucanaConfig` in
+  `prisma/schema.prisma`, with RLS and Data API denial in
+  `prisma/migrations/20261217120000_transport_araucana_integration/`.
 - Family child creation and group assignment APIs: `/api/transporte/children`
   and `/api/transporte/children/[childId]`; reads and changes are scoped to
   children accessible to the signed-in family account.
@@ -541,6 +605,10 @@ Native iPhone and Android clients use bearer-token auth through these
   manifests are handled by `src/app/api/transporte/admin/route.ts`; reversals
   and manifests are recorded in `DbAuditLog`. Admin-only reports live at
   `src/app/transporte/admin/informe/` and use the permission-scoped admin API.
+- Araucana integration UI: `src/app/transporte/admin/araucana-integration.tsx`;
+  API signing and server-only requests: `src/lib/transport/araucana.ts`.
+  Configure `ARAUCANA_TOKEN` on the server. The one-time webhook secret is
+  encrypted in `TransportAraucanaConfig` after registration.
 - EFT transport payment method schema change:
   `prisma/migrations/20261206120000_transport_eft_payment_method/`.
 - Staging SQL assertions for RLS/grants: `prisma/security-tests/data-api-lockdown.sql`
@@ -583,6 +651,17 @@ Native iPhone and Android clients use bearer-token auth through these
   permissions. A member profile cannot reuse a professor's transport grant.
 
 ## Maintenance
+
+- `scripts/import-mountain-roster.cjs` previews or imports the reviewed
+  Escuela de Montaña Verano group sheets into `ActivityEnrollmentRoster`.
+  Run with an XLSX path and activity ID. Add `--apply` to insert rows.
+  Duplicate or invalid document numbers are excluded. Family match keys
+  identify possible siblings for review. The import does not create
+  enrollments, link accounts, or record payments.
+- `src/lib/activities/enrollment-roster.ts` supplies imported roster rows
+  to activity and group pages. Active admins see all groups and professors
+  see their assigned groups. The display omits family contact and document
+  data. Imported rows remain separate from active enrollments and attendance.
 
 This map is part of the implementation contract. Whenever a task adds or
 changes a page, API endpoint, role-specific flow, native app surface, guard,

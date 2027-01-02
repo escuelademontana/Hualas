@@ -198,6 +198,7 @@ model Activity {
   news                News[]
   professors          ActivityProfessor[]
   groups              ActivityGroup[]
+  enrollmentRoster    ActivityEnrollmentRoster[]
   days                ActivityDay[]
   createdAt           DateTime                     @default(now())
   orderItems          OrderItem[]
@@ -240,6 +241,7 @@ model ActivityParticipant {
   attendances      ActivityDayAttendance[]
   payments         ActivityParticipantPayment[]
   reports          ActivityParticipantReport[]
+  rosterEntry      ActivityEnrollmentRoster?
 }
 
 model ActivityParticipantPayment {
@@ -297,8 +299,36 @@ model ActivityGroup {
   members     ActivityGroupMember[]
   days        ActivityDay[]
   professors  ActivityGroupProfessor[]
+  enrollmentRoster ActivityEnrollmentRoster[]
 
   @@index([activityId])
+}
+
+model ActivityEnrollmentRoster {
+  id             String        @id @default(cuid())
+  activityId     String
+  groupId        String
+  name           String
+  lastName       String
+  documentNumber String
+  birthDate      DateTime?
+  familyEmail    String?
+  responsibleName String?
+  familyMatchKey String?
+  reviewReason   String?
+  reportedPackage String?
+  reportedAmount  Int?
+  linkedParticipantId String? @unique
+  linkedAt       DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  activity       Activity      @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  group          ActivityGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  linkedParticipant ActivityParticipant? @relation(fields: [linkedParticipantId], references: [id], onDelete: SetNull)
+
+  @@unique([activityId, documentNumber])
+  @@index([activityId, groupId])
+  @@index([activityId, familyMatchKey])
 }
 
 model ActivityGroupProfessor {
@@ -579,6 +609,14 @@ model TransportAdminGrant {
   revokedBy             User?     @relation("TransportAdminRevoker", fields: [revokedById], references: [id])
 
   @@index([userId, revokedAt])
+}
+
+model TransportAraucanaConfig {
+  id                      String   @id @default("araucana")
+  webhookUrl              String?
+  webhookSecretCiphertext String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 }
 
 enum AccountScope {

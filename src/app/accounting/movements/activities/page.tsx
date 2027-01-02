@@ -17,7 +17,6 @@ import {
   buildProfessorInvoiceFileUrl,
 } from '@/lib/blob-urls';
 import ReceiptPreviewLink from '@/components/accounting/receipt-preview-link';
-import MovementTabs from '../movement-tabs';
 
 type SearchParams = {
   activityId?: string;
@@ -455,8 +454,6 @@ export default async function ActivityMovementsPage({
 
   return (
     <div className="space-y-6">
-      <MovementTabs active="activities" />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">

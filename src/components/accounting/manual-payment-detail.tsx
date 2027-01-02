@@ -48,10 +48,10 @@ export default function ManualPaymentDetail({
     return payment.reviews.map((entry) => ({
       title:
         entry.action === 'uploaded'
-          ? 'Comprobante subido'
+          ? 'Comprobante de transferencia subido'
           : entry.result === 'approved'
-            ? 'Pago aprobado'
-            : 'Pago rechazado',
+            ? 'Cobro aprobado'
+            : 'Transferencia rechazada',
       by: entry.by,
       at: entry.at,
       comment: entry.comment,
@@ -68,7 +68,7 @@ export default function ManualPaymentDetail({
     return (
       <section className="rounded-2xl border bg-card p-5 shadow-sm">
         <p className="text-sm text-muted-foreground">
-          Seleccioná un pago para ver el detalle.
+          Seleccioná una transferencia para ver el comprobante y el detalle.
         </p>
       </section>
     );
@@ -135,12 +135,12 @@ export default function ManualPaymentDetail({
                     setProofOpen(true);
                   }}
                   className="group relative block h-80 w-full bg-background"
-                  aria-label="Ampliar comprobante de pago"
+                  aria-label="Ampliar comprobante de transferencia"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={payment.receiptUrl}
-                    alt="Comprobante de pago"
+                    alt="Comprobante de transferencia"
                     className="h-full w-full object-contain"
                   />
                   <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-medium text-white">
@@ -202,7 +202,7 @@ export default function ManualPaymentDetail({
                   disabled={busy}
                   onClick={() => onApprove(payment.id)}
                 >
-                  Aprobar
+                  Aprobar cobro
                 </Button>
                 <Button
                   type="button"
@@ -210,7 +210,7 @@ export default function ManualPaymentDetail({
                   disabled={busy}
                   onClick={() => onReject(payment.id, comment)}
                 >
-                  Rechazar
+                  Rechazar transferencia
                 </Button>
               </div>
             </article>
@@ -229,7 +229,7 @@ export default function ManualPaymentDetail({
         </article>
         <article className="min-w-0 rounded-xl border bg-muted/20 p-4 sm:col-span-2">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Fecha de pago
+            Fecha de transferencia informada
           </p>
           <p className="mt-1 break-words text-lg font-semibold leading-tight">
             {(payment.paidAt ?? payment.createdAt).toLocaleDateString('es-AR')}
@@ -294,14 +294,16 @@ export default function ManualPaymentDetail({
           className="fixed inset-0 z-50 flex flex-col bg-black/90 p-3 text-white sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label="Comprobante de pago ampliado"
+          aria-label="Comprobante de transferencia ampliado"
           onClick={() => setProofOpen(false)}
         >
           <div
             className="flex shrink-0 items-center justify-between gap-3 pb-3"
             onClick={(event) => event.stopPropagation()}
           >
-            <p className="truncate text-sm font-medium">Comprobante de pago</p>
+            <p className="truncate text-sm font-medium">
+              Comprobante de transferencia
+            </p>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -345,7 +347,7 @@ export default function ManualPaymentDetail({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={payment.receiptUrl}
-              alt="Comprobante de pago ampliado"
+              alt="Comprobante de transferencia ampliado"
               className="max-h-[78vh] max-w-[90vw] object-contain transition-transform duration-150"
               style={{ transform: `scale(${proofZoom})` }}
             />

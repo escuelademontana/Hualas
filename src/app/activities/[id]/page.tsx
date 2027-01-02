@@ -13,6 +13,10 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { ChevronDown, MessageCircle, Phone } from 'lucide-react';
 import { formatAmount } from '@/lib/accounting';
+import { isSummerMountainActivity } from '@/lib/summer-mountain-packages';
+import { getVisibleEnrollmentRoster } from '@/lib/activities/enrollment-roster';
+import EnrollmentRoster from '@/components/activities/enrollment-roster';
+import SummerMountainPrices from '@/components/activities/summer-mountain-prices';
 
 interface ActivityPageProps {
   params: { id: string };
@@ -508,6 +512,9 @@ export default async function ActivityPage({ params }: ActivityPageProps) {
     minAge: group.minAge,
     maxAge: group.maxAge,
   }));
+  const enrollmentRoster = isSummerMountainActivity(activity.name)
+    ? await getVisibleEnrollmentRoster(activity.id, session)
+    : [];
 
   return (
     <main>
@@ -559,7 +566,9 @@ export default async function ActivityPage({ params }: ActivityPageProps) {
                   {activity.name}
                 </h1>
                 <div className="font-heading text-4xl font-semibold leading-none text-primary sm:text-5xl">
-                  {formatAmount(activity.price)}
+                  {isSummerMountainActivity(activity.name)
+                    ? 'Precios por período'
+                    : formatAmount(activity.price)}
                 </div>
               </div>
               {activity.date && (
@@ -782,6 +791,16 @@ export default async function ActivityPage({ params }: ActivityPageProps) {
                 attendanceList: day.attendanceList,
                 pickupNotices: day.pickupNotices || [],
               }))}
+          />
+        )}
+
+        {isSummerMountainActivity(activity.name) && <SummerMountainPrices />}
+
+        {enrollmentRoster.length > 0 && (
+          <EnrollmentRoster
+            activityId={activity.id}
+            rows={enrollmentRoster}
+            showPaymentInfo={isAdmin}
           />
         )}
 

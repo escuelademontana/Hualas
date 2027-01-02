@@ -9,6 +9,12 @@ import RegisterButton from '@/components/register-button';
 import GroupScheduleCalendar from './group-schedule-calendar';
 import PersonPicker, { Avatar } from './person-picker';
 import { formatAmount } from '@/lib/accounting';
+import SummerPackagePicker from './summer-package-picker';
+import {
+  isSummerMountainActivity,
+  SUMMER_MOUNTAIN_PACKAGES,
+  type SummerMountainPackage,
+} from '@/lib/summer-mountain-packages';
 
 type Group = {
   id: string;
@@ -21,6 +27,7 @@ type Session = {
   id: string;
   date: string;
   schedule: string;
+  description?: string | null;
   activityGroupId: string | null;
   sportIcon: string | null;
 };
@@ -352,6 +359,13 @@ export default function JoinEnrollmentPanel({
 
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedActivityDayId, setSelectedActivityDayId] = useState('');
+  const [summerPackage, setSummerPackage] = useState<{
+    packageType: SummerMountainPackage;
+    dayIds: string[];
+    month?: number;
+    weekStarts: string[];
+    label: string;
+  } | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
   const [selectedPersonId, setSelectedPersonId] = useState('');
   const [childModalId, setChildModalId] = useState<string | null>(null);
@@ -498,17 +512,21 @@ export default function JoinEnrollmentPanel({
   const needsSessionSelection =
     activity.activityType === 'TEMPORARY' &&
     eligibleSessions.length > 0 &&
-    !selectedActivityDayId;
+    !selectedActivityDayId &&
+    !isSummerMountainActivity(activity.name);
   const needsGroupSelection =
     activity.activityType === 'ANNUAL' &&
     eligibleGroups.length > 0 &&
     !selectedGroupId;
+  const needsSummerPackage =
+    isSummerMountainActivity(activity.name) && !summerPackage;
   const hasNoEligibleGroups = groups.length > 0 && eligibleGroups.length === 0;
   const canRegister =
     !isFull &&
     !needsPersonSelection &&
     !needsSessionSelection &&
     !needsGroupSelection &&
+    !needsSummerPackage &&
     !hasNoEligibleGroups &&
     !profileIncomplete &&
     !groupAgeError;
@@ -560,13 +578,26 @@ export default function JoinEnrollmentPanel({
       groupId: effectiveGroupId || undefined,
       groupName: selectedGroup?.name,
       activityDayId:
-        activity.activityType === 'TEMPORARY'
+        activity.activityType === 'TEMPORARY' &&
+        !isSummerMountainActivity(activity.name)
           ? selectedActivityDayId || undefined
           : undefined,
       activityDayLabel:
         activity.activityType === 'TEMPORARY'
           ? formatSessionLabel(selectedActivityDay)
           : undefined,
+      ...(isSummerMountainActivity(activity.name) && summerPackage
+        ? {
+            activityDayIds: summerPackage.dayIds,
+            packageType: summerPackage.packageType,
+            packageMonth: summerPackage.month,
+            packageWeekStarts: summerPackage.weekStarts,
+            packageLabel: summerPackage.label,
+            groupId: effectiveGroupId || undefined,
+            groupName: selectedGroup?.name,
+            price: SUMMER_MOUNTAIN_PACKAGES[summerPackage.packageType].amount,
+          }
+        : {}),
     };
     const raw = window.localStorage.getItem(ACTIVITY_CART_STORAGE_KEY);
     const existing = raw ? (JSON.parse(raw) as ActivityCartItem[]) : [];
@@ -618,28 +649,52 @@ export default function JoinEnrollmentPanel({
           <PersonPicker
             people={people}
             value={selectedPersonId}
-            onChange={setSelectedPersonId}
+            onChange={(value) => {
+              setSelectedPersonId(value);
+              setSelectedGroupId('');
+              setSelectedActivityDayId('');
+              setSummerPackage(null);
+            }}
           />
         </div>
       )}
 
-      {(groups.length > 0 ||
-        (activity.activityType === 'TEMPORARY' && sessions.length > 0)) && (
+      {isSummerMountainActivity(activity.name) ? (
         <div className="lg:col-span-2">
-          <GroupScheduleCalendar
-            activityType={activity.activityType}
+          <SummerPackagePicker
+            key={effectivePersonId ?? 'unselected'}
             groups={eligibleGroups}
             sessions={eligibleSessions}
-            selectedGroupId={selectedGroupId}
-            selectedSessionId={selectedActivityDayId}
-            onGroupChange={setSelectedGroupId}
-            onSessionChange={setSelectedActivityDayId}
-            selectedPersonBirthDate={selectedPerson?.birthDate}
-            selectedPersonAge={selectedPersonAge}
-            isPersonSelected={Boolean(effectivePersonId)}
-            activityStartDate={activityStartDate}
+            onDraftChange={() => {
+              setSummerPackage(null);
+              setSelectedActivityDayId('');
+            }}
+            onSelection={(selection) => {
+              setSelectedGroupId(selection.groupId);
+              setSelectedActivityDayId(selection.dayIds[0] ?? '');
+              setSummerPackage(selection);
+            }}
           />
         </div>
+      ) : (
+        (groups.length > 0 ||
+          (activity.activityType === 'TEMPORARY' && sessions.length > 0)) && (
+          <div className="lg:col-span-2">
+            <GroupScheduleCalendar
+              activityType={activity.activityType}
+              groups={eligibleGroups}
+              sessions={eligibleSessions}
+              selectedGroupId={selectedGroupId}
+              selectedSessionId={selectedActivityDayId}
+              onGroupChange={setSelectedGroupId}
+              onSessionChange={setSelectedActivityDayId}
+              selectedPersonBirthDate={selectedPerson?.birthDate}
+              selectedPersonAge={selectedPersonAge}
+              isPersonSelected={Boolean(effectivePersonId)}
+              activityStartDate={activityStartDate}
+            />
+          </div>
+        )
       )}
 
       <div className="space-y-4 rounded-xl border bg-card p-5 sm:w-64 lg:col-start-2 lg:sticky lg:top-6">
@@ -648,7 +703,13 @@ export default function JoinEnrollmentPanel({
             Inscripción
           </p>
           <p className="font-heading text-2xl font-semibold">
-            {formatAmount(activity.price)}
+            {isSummerMountainActivity(activity.name) && !summerPackage
+              ? 'Elegí un período'
+              : formatAmount(
+                  isSummerMountainActivity(activity.name) && summerPackage
+                    ? SUMMER_MOUNTAIN_PACKAGES[summerPackage.packageType].amount
+                    : activity.price
+                )}
           </p>
           {hasCapacity && (
             <p

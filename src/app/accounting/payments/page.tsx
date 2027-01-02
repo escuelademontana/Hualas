@@ -133,9 +133,11 @@ export default async function PaymentsPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Pagos MP</h2>
+          <h2 className="text-2xl font-bold tracking-tight">
+            Cobros de Mercado Pago
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Registro de participantes con recibo aprobado.
+            Ingresos por Mercado Pago registrados para participantes.
           </p>
         </div>
         <Button asChild variant="outline">
@@ -219,7 +221,7 @@ export default async function PaymentsPage({
                   colSpan={6}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  No hay pagos con esos filtros.
+                  No hay cobros con esos filtros.
                 </td>
               </tr>
             ) : (
@@ -267,7 +269,7 @@ export default async function PaymentsPage({
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">
-            Página {page} de {totalPages} · {total} pagos
+            Página {page} de {totalPages} · {total} cobros
           </span>
           <div className="flex gap-2">
             {page > 1 ? (

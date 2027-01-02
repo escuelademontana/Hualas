@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import DeleteActivityButton from './delete-activity-button';
 import { formatAmount } from '@/lib/accounting';
+import { isSummerMountainActivity } from '@/lib/summer-mountain-packages';
 
 type ActivityItem = {
   id: string;
@@ -46,7 +47,11 @@ function ActivitiesList({ activities }: { activities: ActivityItem[] }) {
             <div className="mt-1 flex flex-wrap gap-3 text-sm text-muted-foreground">
               <span>{formatDateRange(activity.date, activity.endDate)}</span>
               <span>·</span>
-              <span>{formatAmount(activity.price)}</span>
+              <span>
+                {isSummerMountainActivity(activity.name)
+                  ? 'Por mes: $650.000'
+                  : formatAmount(activity.price)}
+              </span>
               <span>·</span>
               <span>
                 {activity.capacity

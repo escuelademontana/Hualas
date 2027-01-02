@@ -153,6 +153,19 @@ export default function LoginPage() {
             <Image src="/google.svg" alt="Google logo" width={18} height={18} />
             {t.signInWithGoogle}
           </Button>
+          <p className="text-center text-sm text-muted-foreground">
+            ¿Todavía no tenés cuenta?{' '}
+            <Link
+              href={
+                returnTo
+                  ? '/register?returnTo=' + encodeURIComponent(returnTo)
+                  : '/register'
+              }
+              className="font-medium text-primary underline"
+            >
+              Crear cuenta
+            </Link>
+          </p>
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import ProfilePhotoUpload from './profile-photo-upload';
 import { checkUserProfile } from '@/lib/participant-profile-check';
 import { getSocialFeeArrearsForUser } from '@/lib/social-fee-arrears';
 import SocialFeeStatusNotice from './social-fee-status-notice';
+import { hideFamilyActivitiesForRole } from '@/lib/family-activity-visibility';
 
 export default async function ProfilePage({
   searchParams,
@@ -17,6 +18,9 @@ export default async function ProfilePage({
   if (!session) {
     redirect('/login');
   }
+  const hideFamilyActivities = hideFamilyActivitiesForRole(
+    session.user.activeRole ?? session.user.role
+  );
   const user = await prisma.user.findUnique({
     where: { id: (session.user as any).id },
     select: {
@@ -126,13 +130,16 @@ export default async function ProfilePage({
           </p>
         </div>
       )}
-      <SocialFeeStatusNotice
-        arrears={socialFeeArrears}
-        intimations={socialFeeIntimations}
-        payments={socialFeePayments}
-      />
+      {!hideFamilyActivities && (
+        <SocialFeeStatusNotice
+          arrears={socialFeeArrears}
+          intimations={socialFeeIntimations}
+          payments={socialFeePayments}
+        />
+      )}
       <div className="rounded-xl border bg-card p-6 shadow-sm">
         <ProfileForm
+          showSocialFeeStatus={!hideFamilyActivities}
           user={{
             ...user,
             birthDate: user.birthDate

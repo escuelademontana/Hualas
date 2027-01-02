@@ -407,16 +407,16 @@ export default function ReportsClient({
         case 'movements':
           return entry.source === 'Movimiento manual';
         case 'manualPayments':
-          return entry.source === 'Pago manual';
+          return entry.source === 'Cobro por transferencia';
         case 'mpPayments':
-          return entry.source === 'Mercado Pago';
+          return entry.source === 'Cobro Mercado Pago';
         case 'professorPayments':
           return entry.source === 'Pago a profesor';
         case 'additionalIncome':
           return ![
             'Movimiento manual',
-            'Pago manual',
-            'Mercado Pago',
+            'Cobro por transferencia',
+            'Cobro Mercado Pago',
             'Pago a profesor',
           ].includes(entry.source);
         default:
@@ -431,10 +431,12 @@ export default function ReportsClient({
         (totals, entry) => {
           if (entry.type === 'INCOME') totals.totalIncome += entry.amount;
           else totals.totalExpense += entry.amount;
-          if (entry.source === 'Pago manual') {
+          if (entry.source === 'Cobro por transferencia') {
             totals.totalManualPayments += entry.amount;
           }
-          if (entry.source === 'Mercado Pago') totals.totalMp += entry.amount;
+          if (entry.source === 'Cobro Mercado Pago') {
+            totals.totalMp += entry.amount;
+          }
           return totals;
         },
         { totalIncome: 0, totalExpense: 0, totalManualPayments: 0, totalMp: 0 }
@@ -467,9 +469,9 @@ export default function ReportsClient({
       switch (entry.source) {
         case 'Movimiento manual':
           return exportSources.movements;
-        case 'Pago manual':
+        case 'Cobro por transferencia':
           return exportSources.manualPayments;
-        case 'Mercado Pago':
+        case 'Cobro Mercado Pago':
           return exportSources.mpPayments;
         case 'Pago a profesor':
           return exportSources.professorPayments;
@@ -503,11 +505,11 @@ export default function ReportsClient({
             acc.totalExpense += entry.amount;
           }
 
-          if (entry.source === 'Pago manual') {
+          if (entry.source === 'Cobro por transferencia') {
             acc.totalManualPayments += entry.amount;
           }
 
-          if (entry.source === 'Mercado Pago') {
+          if (entry.source === 'Cobro Mercado Pago') {
             acc.totalMp += entry.amount;
           }
 
@@ -581,7 +583,13 @@ export default function ReportsClient({
     autoTable(doc, {
       startY: selectedActivity ? 38 : 32,
       head: [
-        ['Ingresos', 'Egresos', 'Balance', 'Pagos manuales', 'Cobrado MP'],
+        [
+          'Ingresos',
+          'Egresos',
+          'Balance',
+          'Cobros por transferencia',
+          'Cobros por Mercado Pago',
+        ],
       ],
       body: [
         [
@@ -692,8 +700,8 @@ export default function ReportsClient({
               >
                 <option value="">Todos los orígenes</option>
                 <option value="movements">Movimientos manuales</option>
-                <option value="manualPayments">Pagos manuales</option>
-                <option value="mpPayments">Mercado Pago</option>
+                <option value="manualPayments">Cobros por transferencia</option>
+                <option value="mpPayments">Cobros Mercado Pago</option>
                 <option value="professorPayments">Pagos a profesores</option>
                 <option value="additionalIncome">
                   Cuotas y otros ingresos
@@ -782,8 +790,11 @@ export default function ReportsClient({
           {(
             [
               { key: 'movements', label: 'Movimientos' },
-              { key: 'manualPayments', label: 'Pagos manuales' },
-              { key: 'mpPayments', label: 'Mercado Pago' },
+              {
+                key: 'manualPayments',
+                label: 'Cobros por transferencia',
+              },
+              { key: 'mpPayments', label: 'Cobros Mercado Pago' },
               { key: 'professorPayments', label: 'Pagos a profesores' },
               { key: 'additionalIncome', label: 'Cuotas y otros ingresos' },
             ] as const
@@ -844,11 +855,11 @@ export default function ReportsClient({
                 ),
               },
               {
-                label: 'Pagos manuales verificados',
+                label: 'Cobros por transferencia aprobados',
                 value: formatAmount(reportSummary.totalManualPayments),
               },
               {
-                label: 'Cobrado MP',
+                label: 'Cobros por Mercado Pago',
                 value: formatAmount(reportSummary.totalMp),
               },
             ].map((card) => (
@@ -876,8 +887,8 @@ export default function ReportsClient({
                 Resumen por categoría
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Los ingresos se separan por concepto, como cuotas sociales,
-                actividades y ajustes de pago.
+                Los cobros se separan por concepto, como cuotas sociales,
+                actividades y ajustes.
               </p>
               <div className="mt-4 overflow-x-auto">
                 <table className="min-w-full text-sm">
@@ -971,12 +982,12 @@ export default function ReportsClient({
             typeFilter !== 'EXPENSE' ? (
               <article className="rounded-2xl border bg-card p-5 shadow-sm">
                 <h3 className="text-lg font-semibold tracking-tight">
-                  Pagos MP del período
+                  Cobros por Mercado Pago del período
                 </h3>
                 <div className="mt-4 space-y-3">
                   {data.mpPayments.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">
-                      No hay pagos MP para exportar.
+                      No hay cobros por Mercado Pago para exportar.
                     </p>
                   ) : (
                     data.mpPayments.slice(0, 6).map((payment) => (
@@ -1019,8 +1030,8 @@ export default function ReportsClient({
               Detalle de movimientos
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Incluye cuota social, pagos por actividad, ajustes, movimientos y
-              pagos a profesores asociados a una caja.
+              Incluye cuotas sociales, cobros de actividades, ajustes,
+              movimientos y pagos a profesores asociados a una caja.
             </p>
             <div className="mt-4 overflow-x-auto">
               <table className="min-w-full text-sm">

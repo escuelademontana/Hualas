@@ -5,6 +5,8 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { gateActiveRole } from '@/lib/role-guards';
 import ActivityGroupMembersManager from './group-members-manager';
+import { getVisibleEnrollmentRoster } from '@/lib/activities/enrollment-roster';
+import EnrollmentRoster from '@/components/activities/enrollment-roster';
 
 interface ActivityGroupPageProps {
   params: { id: string; groupId: string };
@@ -123,6 +125,12 @@ export default async function ActivityGroupPage({
     redirect('/');
   }
 
+  const enrollmentRoster = await getVisibleEnrollmentRoster(
+    activity.id,
+    session,
+    group.id
+  );
+
   const allParticipants = participants
     .map((participant): ParticipantRow => {
       const label = participant.child
@@ -231,6 +239,13 @@ export default async function ActivityGroupPage({
           </div>
         </div>
       </section>
+
+      <EnrollmentRoster
+        activityId={activity.id}
+        rows={enrollmentRoster}
+        singleGroup
+        showPaymentInfo={isAdmin}
+      />
 
       <ActivityGroupMembersManager
         groupId={group.id}

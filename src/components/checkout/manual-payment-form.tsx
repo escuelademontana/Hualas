@@ -21,6 +21,11 @@ type ManualPaymentFormProps = {
     groupId?: string;
     activityDayId?: string;
     activityDayLabel?: string;
+    activityDayIds?: string[];
+    packageType?: string;
+    packageMonth?: number;
+    packageWeekStarts?: string[];
+    packageLabel?: string;
   }>;
   totalAmount: number;
   activitySummary?: string;

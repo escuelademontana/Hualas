@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { isAllowedCookieMutationOrigin } from '@/lib/security/csrf';
+import {
+  hideFamilyActivitiesForRole,
+  isFamilyActivityPage,
+} from '@/lib/family-activity-visibility';
 
 function hasSessionCookie(request: NextRequest) {
   return request.cookies
@@ -15,6 +19,8 @@ const TRANSPORT_ONLY_ALLOWED = [
   '/reset-password',
   '/api/auth',
   '/api/transporte',
+  '/escuela-de-montana/vincular',
+  '/api/activities/mountain-roster',
 ];
 
 function isTransportOnlyPath(pathname: string) {
@@ -37,6 +43,29 @@ export async function middleware(request: NextRequest) {
     req: request,
     secret: process.env.NEXTAUTH_SECRET,
   });
+  const role =
+    typeof token?.activeRole === 'string'
+      ? token.activeRole
+      : typeof token?.role === 'string'
+        ? token.role
+        : null;
+  if (hideFamilyActivitiesForRole(role)) {
+    if (isFamilyActivityPage(request.nextUrl.pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/transporte';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+    if (
+      request.nextUrl.pathname === '/api/activities/cart/checkout' ||
+      request.nextUrl.pathname === '/api/activities/cart/quote'
+    ) {
+      return NextResponse.json(
+        { error: 'Actividades temporalmente ocultas.' },
+        { status: 403 }
+      );
+    }
+  }
   if (
     token?.accessScope === 'TRANSPORT_ONLY' &&
     !isTransportOnlyPath(request.nextUrl.pathname)

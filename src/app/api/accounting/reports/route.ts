@@ -101,10 +101,12 @@ export async function GET(request: Request) {
     (totals, entry) => {
       if (entry.type === 'INCOME') totals.totalIncome += entry.amount;
       else totals.totalExpense += entry.amount;
-      if (entry.source === 'Pago manual') {
+      if (entry.source === 'Cobro por transferencia') {
         totals.totalManualPayments += entry.amount;
       }
-      if (entry.source === 'Mercado Pago') totals.totalMp += entry.amount;
+      if (entry.source === 'Cobro Mercado Pago') {
+        totals.totalMp += entry.amount;
+      }
       if (entry.source === 'Pago a profesor') {
         totals.totalProfessorExpense += entry.amount;
       }

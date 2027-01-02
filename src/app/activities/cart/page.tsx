@@ -17,6 +17,7 @@ type QuoteResponse = {
     amount: number;
     targetLabel: string;
     activityDayLabel?: string;
+    packageLabel?: string;
   }>;
   activityMonthlyPaymentLines: Array<{
     activityParticipantId: string;
@@ -223,6 +224,11 @@ export default function ActivitiesCartPage() {
     groupId: item.groupId,
     activityDayId: item.activityDayId,
     activityDayLabel: item.activityDayLabel,
+    activityDayIds: item.activityDayIds,
+    packageType: item.packageType,
+    packageMonth: item.packageMonth,
+    packageWeekStarts: item.packageWeekStarts,
+    packageLabel: item.packageLabel,
   }));
 
   return (
@@ -246,28 +252,32 @@ export default function ActivitiesCartPage() {
               una propuesta nueva, podés volver a la agenda y agregarla por
               separado.
             </p>
-            <label className="mt-5 block space-y-2 text-sm">
-              <span className="font-medium">Meses de cuota social a pagar</span>
-              <select
-                value={socialFeeMonths}
-                onChange={(event) =>
-                  setSocialFeeMonths(Number(event.target.value))
-                }
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                {Array.from({ length: 12 }, (_, index) => index + 1).map(
-                  (months) => (
-                    <option key={months} value={months}>
-                      {months} {months === 1 ? 'mes' : 'meses'}
-                    </option>
-                  )
-                )}
-              </select>
-              <span className="block text-xs text-muted-foreground">
-                Podés adelantar cuotas sociales futuras. Las actividades
-                pendientes se calculan para el mes actual.
-              </span>
-            </label>
+            {!!quote?.socialFeeLines.length && (
+              <label className="mt-5 block space-y-2 text-sm">
+                <span className="font-medium">
+                  Meses de cuota social a pagar
+                </span>
+                <select
+                  value={socialFeeMonths}
+                  onChange={(event) =>
+                    setSocialFeeMonths(Number(event.target.value))
+                  }
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                    (months) => (
+                      <option key={months} value={months}>
+                        {months} {months === 1 ? 'mes' : 'meses'}
+                      </option>
+                    )
+                  )}
+                </select>
+                <span className="block text-xs text-muted-foreground">
+                  Podés adelantar cuotas sociales futuras. Las actividades
+                  pendientes se calculan para el mes actual.
+                </span>
+              </label>
+            )}
             <Link
               href="/#actividades"
               className="mt-5 inline-flex h-9 items-center justify-center rounded-full border border-primary px-5 text-sm font-medium text-primary hover:bg-primary/5 transition-colors"
@@ -400,9 +410,9 @@ export default function ActivitiesCartPage() {
                       Grupo: {item.groupName}
                     </p>
                   )}
-                  {item.activityDayLabel && (
+                  {(item.packageLabel || item.activityDayLabel) && (
                     <p className="text-sm text-muted-foreground">
-                      Sesión: {item.activityDayLabel}
+                      Período: {item.packageLabel ?? item.activityDayLabel}
                     </p>
                   )}
                 </div>

@@ -17,7 +17,6 @@ import {
   buildManualPaymentHistoryActionHref,
   manualPaymentHistoryStatusLabel,
 } from '@/lib/accounting-manual-payment-history';
-import MovementTabs from './movement-tabs';
 
 const PAGE_SIZE = 20;
 
@@ -132,8 +131,8 @@ export default async function MovementsPage({
         COALESCE(p."paidAt", p."updatedAt", p."createdAt") AS "date",
         'MANUAL_PAYMENT'::text AS "origin",
         'INCOME'::text AS "type",
-        'Pagos manuales'::text AS "category",
-        COALESCE(p."payerName", o."responsibleName", 'Pago manual') AS "description",
+        'Transferencias recibidas'::text AS "category",
+        COALESCE(p."payerName", o."responsibleName", 'Cobro por transferencia') AS "description",
         CASE
           WHEN p."amount" <> 0 THEN p."amount"
           ELSE COALESCE(o."total", 0)
@@ -158,7 +157,7 @@ export default async function MovementsPage({
         ap."receiptDate" AS "date",
         'MP_PAYMENT'::text AS "origin",
         'INCOME'::text AS "type",
-        'Mercado Pago'::text AS "category",
+        'Cobros de Mercado Pago'::text AS "category",
         a."name" AS "description",
         a."price" AS "amount",
         ap."receipt" AS "receiptNumber",
@@ -252,14 +251,12 @@ export default async function MovementsPage({
 
   return (
     <div className="space-y-6">
-      <MovementTabs active="history" />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Movimientos</h2>
           <p className="text-sm text-muted-foreground">
-            Histórico completo de movimientos manuales, pagos manuales y pagos
-            de Mercado Pago.
+            Histórico de movimientos, cobros por transferencia y cobros de
+            Mercado Pago.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -273,7 +270,7 @@ export default async function MovementsPage({
               href="/accounting/manual-payments?status=PENDING"
               prefetch={true}
             >
-              Revisar pagos manuales
+              Revisar transferencias
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>
@@ -291,8 +288,8 @@ export default async function MovementsPage({
             >
               <option value="">Todos</option>
               <option value="MOVEMENT">Movimientos</option>
-              <option value="MANUAL_PAYMENT">Pagos manuales</option>
-              <option value="MP_PAYMENT">Pagos MP</option>
+              <option value="MANUAL_PAYMENT">Cobros por transferencia</option>
+              <option value="MP_PAYMENT">Cobros Mercado Pago</option>
             </select>
           </label>
           <label className="space-y-1 text-sm">
@@ -384,8 +381,8 @@ export default async function MovementsPage({
                     {entry.origin === 'MOVEMENT'
                       ? 'Movimiento manual'
                       : entry.origin === 'MANUAL_PAYMENT'
-                        ? 'Pago manual'
-                        : 'Mercado Pago'}
+                        ? 'Cobro por transferencia'
+                        : 'Cobro Mercado Pago'}
                   </td>
                   <td className="px-4 py-3">
                     <span

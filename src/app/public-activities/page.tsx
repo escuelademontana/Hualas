@@ -17,8 +17,12 @@ export default async function PublicActivitiesPage() {
     activities = [];
   }
 
+  const activitiesWithCoverImage = activities.filter((activity) =>
+    Boolean(activity.image)
+  );
+
   const cards: PublicActivityCard[] = buildPublicActivityCards(
-    activities,
+    activitiesWithCoverImage,
     () => '/activities/join',
     'Elegir actividad'
   );
@@ -38,9 +42,8 @@ export default async function PublicActivitiesPage() {
               Actividades del club
             </h1>
             <p className="text-base leading-7 text-muted-foreground sm:text-lg">
-              Un catálogo público para explorar todas las actividades en un solo
-              lugar, descubrir fechas, cupos y precios, y entrar al detalle para
-              inscribirte cuando quieras.
+              Explorá las actividades con foto de portada, descubrí sus fechas,
+              cupos y precios, y entrá al detalle para inscribirte.
             </p>
           </div>
 

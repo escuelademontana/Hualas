@@ -1,7 +1,12 @@
 import { BillableConceptCode } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { familyGroupService } from '@/lib/services/family-group-service';
+import {
+  isSummerMountainPackage,
+  SUMMER_MOUNTAIN_PACKAGES,
+} from '@/lib/summer-mountain-packages';
 import type { ActivityMonthlyPaymentLine } from '@/lib/cart-checkout';
+import type { SocialFeePaymentLine } from '@/lib/social-fee';
 
 type MercadoPagoReference = {
   activityId: string;
@@ -9,6 +14,11 @@ type MercadoPagoReference = {
   childId: string | null;
   groupId: string | null;
   activityDayId: string | null;
+  activityDayIds: string[];
+  packageType: string | null;
+  amount: number | null;
+  targetLabel: string | null;
+  packageLabel: string | null;
 };
 
 type MercadoPagoPayer = {
@@ -25,6 +35,15 @@ type MercadoPagoMetadata = {
   socialFeeParticipants?: unknown;
   activityMonthlyPaymentLines?: unknown;
 };
+
+function decodeReferenceLabel(value?: string) {
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
 
 export type MercadoPagoPaymentInput = {
   id?: string | number | null;
@@ -47,8 +66,17 @@ function currentPeriod() {
 }
 
 function parseReference(value: string): MercadoPagoReference | null {
-  const [activityId, userId, childId, groupId, activityDayId] =
-    value.split(':');
+  const [
+    activityId,
+    userId,
+    childId,
+    groupId,
+    activityDayId,
+    rawDayIds,
+    packageType,
+    encodedTargetLabel,
+    encodedPackageLabel,
+  ] = value.split(':');
   if (!activityId || !userId) {
     return null;
   }
@@ -59,19 +87,32 @@ function parseReference(value: string): MercadoPagoReference | null {
     childId: childId || null,
     groupId: groupId || null,
     activityDayId: activityDayId || null,
+    activityDayIds: rawDayIds ? rawDayIds.split('~').filter(Boolean) : [],
+    packageType: packageType || null,
+    amount: isSummerMountainPackage(packageType)
+      ? SUMMER_MOUNTAIN_PACKAGES[packageType].amount
+      : null,
+    targetLabel: decodeReferenceLabel(encodedTargetLabel),
+    packageLabel: decodeReferenceLabel(encodedPackageLabel),
   };
 }
 
 export function parseMercadoPagoReferences(
-  externalReference: string | null | undefined
+  externalReference: string | null | undefined,
+  metadataRefs?: unknown
 ): MercadoPagoReference[] {
-  if (!externalReference) {
+  const metadataValues = Array.isArray(metadataRefs)
+    ? metadataRefs.filter((value): value is string => typeof value === 'string')
+    : [];
+  if (!externalReference && metadataValues.length === 0) {
     return [];
   }
 
-  const rawReferences = externalReference.startsWith('cart|')
-    ? externalReference.replace('cart|', '').split(',').filter(Boolean)
-    : [externalReference];
+  const rawReferences = metadataValues.length
+    ? metadataValues
+    : externalReference!.startsWith('cart|')
+      ? externalReference!.replace('cart|', '').split(',').filter(Boolean)
+      : [externalReference!];
 
   return rawReferences
     .map(parseReference)
@@ -144,6 +185,8 @@ export async function syncMercadoPagoApprovedPayment(input: {
   socialFeeAmount: number;
   socialFeeParticipantCount: number;
   activityMonthlyPaymentLines?: ActivityMonthlyPaymentLine[];
+  socialFeePaymentLines?: SocialFeePaymentLine[];
+  chargedSocialFeePaymentLines?: SocialFeePaymentLine[];
   familyDiscountAmount?: number;
 }) {
   const paymentId = input.payment.id?.toString();
@@ -160,6 +203,15 @@ export async function syncMercadoPagoApprovedPayment(input: {
   );
   const activityMonthlyPaymentLines =
     input.activityMonthlyPaymentLines?.filter((line) => line.amount > 0) ?? [];
+  const socialFeePaymentLines =
+    input.socialFeePaymentLines?.filter((line) => line.amount > 0) ?? [];
+  const chargedSocialFeePaymentLines =
+    input.chargedSocialFeePaymentLines ?? socialFeePaymentLines;
+  const socialFeeTotal =
+    input.chargedSocialFeePaymentLines !== undefined ||
+    chargedSocialFeePaymentLines.length
+      ? chargedSocialFeePaymentLines.reduce((sum, line) => sum + line.amount, 0)
+      : normalizedSocialFeeAmount * input.socialFeeParticipantCount;
   const totalActivityMonthlyPaymentAmount = activityMonthlyPaymentLines.reduce(
     (sum, line) => sum + line.amount,
     0
@@ -237,18 +289,18 @@ export async function syncMercadoPagoApprovedPayment(input: {
   const socialFeeAmount = normalizedSocialFeeAmount;
   const referenceActivityAmount = references.reduce((sum, reference) => {
     const activity = activityById.get(reference.activityId);
-    return sum + (activity ? Number(activity.price) : 0);
+    return sum + (reference.amount ?? (activity ? Number(activity.price) : 0));
   }, 0);
   const mpFeeBase =
     referenceActivityAmount +
     totalActivityMonthlyPaymentAmount -
     familyDiscountAmount +
-    socialFeeAmount * input.socialFeeParticipantCount;
+    socialFeeTotal;
   const mpFeeAmount = Math.max(Math.round(mpFeeBase * 0.1), 0);
   const orderSubtotal =
     referenceActivityAmount +
     totalActivityMonthlyPaymentAmount +
-    socialFeeAmount * input.socialFeeParticipantCount;
+    socialFeeTotal;
   const orderTotal = orderSubtotal - familyDiscountAmount + mpFeeAmount;
   const orderId = `mp-order:${paymentId}`;
   const settlementPaymentId = `mp-payment:${paymentId}`;
@@ -302,6 +354,13 @@ export async function syncMercadoPagoApprovedPayment(input: {
       }
 
       const memberId = reference.childId ? null : reference.userId;
+      const description = [
+        activity.name,
+        reference.targetLabel,
+        reference.packageLabel,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       const existingItem = await tx.orderItem.findFirst({
         where: {
           orderId,
@@ -310,6 +369,7 @@ export async function syncMercadoPagoApprovedPayment(input: {
           billableConceptId: conceptIds.activityFeeConceptId,
           periodMonth: period.month,
           periodYear: period.year,
+          description,
         },
         select: { id: true },
       });
@@ -319,10 +379,10 @@ export async function syncMercadoPagoApprovedPayment(input: {
         memberId,
         activityId: reference.activityId,
         billableConceptId: conceptIds.activityFeeConceptId,
-        description: activity.name,
+        description,
         quantity: 1,
-        unitPrice: Number(activity.price),
-        total: Number(activity.price),
+        unitPrice: reference.amount ?? Number(activity.price),
+        total: reference.amount ?? Number(activity.price),
         periodMonth: period.month,
         periodYear: period.year,
         status: 'PAID' as const,
@@ -398,16 +458,44 @@ export async function syncMercadoPagoApprovedPayment(input: {
       }
     }
 
-    if (socialFeeAmount > 0 && input.socialFeeParticipantCount > 0) {
-      const totalSocialFee = socialFeeAmount * input.socialFeeParticipantCount;
+    const socialPeriods = new Map<
+      string,
+      { month: number; year: number; count: number; total: number }
+    >();
+    for (const line of chargedSocialFeePaymentLines) {
+      const key = `${line.year}-${line.month}`;
+      const group = socialPeriods.get(key) ?? {
+        month: line.month,
+        year: line.year,
+        count: 0,
+        total: 0,
+      };
+      group.count++;
+      group.total += line.amount;
+      socialPeriods.set(key, group);
+    }
+    if (
+      input.chargedSocialFeePaymentLines === undefined &&
+      !socialPeriods.size &&
+      socialFeeAmount > 0 &&
+      input.socialFeeParticipantCount > 0
+    ) {
+      socialPeriods.set('legacy', {
+        ...period,
+        count: input.socialFeeParticipantCount,
+        total: socialFeeTotal,
+      });
+    }
+    for (const socialPeriod of socialPeriods.values()) {
+      const totalSocialFee = socialPeriod.total;
       const existingSocialFee = await tx.orderItem.findFirst({
         where: {
           orderId,
           memberId: user.id,
           activityId: null,
           billableConceptId: conceptIds.socialFeeConceptId,
-          periodMonth: period.month,
-          periodYear: period.year,
+          periodMonth: socialPeriod.month,
+          periodYear: socialPeriod.year,
         },
         select: { id: true },
       });
@@ -418,14 +506,14 @@ export async function syncMercadoPagoApprovedPayment(input: {
         activityId: null,
         billableConceptId: conceptIds.socialFeeConceptId,
         description:
-          input.socialFeeParticipantCount === 1
+          socialPeriod.count === 1
             ? 'Cuota social'
-            : `Cuota social (${input.socialFeeParticipantCount} participantes)`,
-        quantity: input.socialFeeParticipantCount,
+            : `Cuota social (${socialPeriod.count} participantes)`,
+        quantity: socialPeriod.count,
         unitPrice: socialFeeAmount,
         total: totalSocialFee,
-        periodMonth: period.month,
-        periodYear: period.year,
+        periodMonth: socialPeriod.month,
+        periodYear: socialPeriod.year,
         status: 'PAID' as const,
       };
 
@@ -449,6 +537,11 @@ export async function syncMercadoPagoApprovedPayment(input: {
         amount: paymentAmount,
         currency: input.payment.currency_id?.trim() || 'ARS',
         status: 'APPROVED',
+        rawData: {
+          socialFeePaymentLines: socialFeePaymentLines.map((line) => ({
+            ...line,
+          })),
+        },
         paidAt,
         payerName:
           input.payment.payer?.first_name || input.payment.payer?.last_name
@@ -463,6 +556,11 @@ export async function syncMercadoPagoApprovedPayment(input: {
         amount: paymentAmount,
         currency: input.payment.currency_id?.trim() || 'ARS',
         status: 'APPROVED',
+        rawData: {
+          socialFeePaymentLines: socialFeePaymentLines.map((line) => ({
+            ...line,
+          })),
+        },
         paidAt,
         payerName:
           input.payment.payer?.first_name || input.payment.payer?.last_name
